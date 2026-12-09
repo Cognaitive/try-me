@@ -38,7 +38,6 @@ export function AssembledWatch({ parts }: { parts: WatchParts }) {
     !ceramicCenter(design.centerColor, design.bandColor);
   const lugStyle = president && (design.lugStyle === "hooded" || design.lugStyle === "tapered") ? "tapered" : design.lugStyle;
   const custom = Boolean(design.outline && design.outline.length >= 12);
-  const later = laterWatch(design);
   const square = !round && !oval;
   const squareH = Math.max(1.2, Math.min(1.85, CASE_W * Math.max(1, design.aspect)));
   const ceramicBand = ceramicCenter(design.centerColor, design.bandColor) && design.bracelet?.columns === 3;
@@ -102,7 +101,7 @@ export function AssembledWatch({ parts }: { parts: WatchParts }) {
         {custom ? (
           <SilhouetteCase design={design} />
         ) : round ? (
-          <RoundCase design={design} lugStyle={lugStyle} compactLugs={president || jubilee} meshBand={!design.bracelet && !design.leather} bandWidth={chrono && design.leather ? join.bandWidth : bandWidth} shortLugs={chrono && Boolean(design.leather)} later={later} />
+          <RoundCase design={design} lugStyle={lugStyle} compactLugs={president || jubilee} meshBand={!design.bracelet && !design.leather} bandWidth={chrono && design.leather ? join.bandWidth : bandWidth} shortLugs={chrono && Boolean(design.leather)} />
         ) : oval ? (
           <OvalCase design={design} />
         ) : (
@@ -127,7 +126,6 @@ export function AssembledWatch({ parts }: { parts: WatchParts }) {
               lugStyle={lugStyle}
               hugCase={oval}
               flatCase={square}
-              later={later}
             />
             <LinkBracelet
               dir={-1}
@@ -141,7 +139,6 @@ export function AssembledWatch({ parts }: { parts: WatchParts }) {
               lugStyle={lugStyle}
               hugCase={oval}
               flatCase={square}
-              later={later}
             />
             <StrapJoin
               metal={design.claspColor}
@@ -169,7 +166,6 @@ export function AssembledWatch({ parts }: { parts: WatchParts }) {
             face={design.claspFace}
             strap={design.strap}
             meetCase={square}
-            later={later}
           />
         )}
       </group>
@@ -374,21 +370,6 @@ function ovalShell(rx: number, ry: number, holeX: number, holeY: number, depth =
   return { lip, body };
 }
 
-function meshConnector(design: WatchDesign, meshBand: boolean) {
-  if (!meshBand || !design.accent) return design.metal;
-  const shell = design.metal.match(/^#([0-9a-f]{6})$/i);
-  const accent = design.accent.match(/^#([0-9a-f]{6})$/i);
-  if (!shell || !accent) return design.metal;
-  const channel = (hex: string, offset: number) => Number.parseInt(hex.slice(offset, offset + 2), 16);
-  const red = channel(shell[1], 0);
-  const green = channel(shell[1], 2);
-  const blue = channel(shell[1], 4);
-  const accentRed = channel(accent[1], 0);
-  const accentBlue = channel(accent[1], 4);
-  if ((red + green + blue) / 3 < 45 && accentRed > accentBlue + 18) return design.accent;
-  return design.metal;
-}
-
 function RoundCase({
   design,
   lugStyle,
@@ -396,7 +377,6 @@ function RoundCase({
   meshBand = false,
   bandWidth,
   shortLugs = false,
-  later = false,
 }: {
   design: WatchDesign;
   lugStyle?: LugStyle;
@@ -404,7 +384,6 @@ function RoundCase({
   meshBand?: boolean;
   bandWidth?: number;
   shortLugs?: boolean;
-  later?: boolean;
 }) {
   const depth = design.depth;
   const polished = design.bezel === "smooth";
@@ -455,18 +434,6 @@ function RoundCase({
           <meshStandardMaterial color={design.metal} metalness={0.72} roughness={0.14} envMapIntensity={0.42} />
         )}
       </mesh>
-      {design.bezelStones
-        ? Array.from({ length: 56 }, (_, step) => {
-            const angle = (step / 56) * Math.PI * 2;
-            const radius = (innerR + outerR) * 0.5;
-            return (
-              <mesh key={step} position={[Math.cos(angle) * radius, Math.sin(angle) * radius, lip + 0.02]}>
-                <sphereGeometry args={[0.014, 10, 8]} />
-                <meshStandardMaterial color="#f3f4f6" metalness={0.15} roughness={0.08} envMapIntensity={0.8} />
-              </mesh>
-            );
-          })
-        : null}
       {accentGeo && design.accent ? (
         <mesh geometry={accentGeo} position={[0, 0, lip + (design.accentWide ? 0.012 : 0.016)]}>
           <Polished color={design.accent} />
@@ -513,7 +480,7 @@ function RoundCase({
           <meshStandardMaterial color={design.metal} metalness={0.78} roughness={0.22} envMapIntensity={0.28} side={THREE.DoubleSide} />
         </mesh>
       )}
-      <RoundLugs style={lugStyle ?? design.lugStyle} metal={meshConnector(design, meshBand)} bandWidth={bandWidth ?? WATCH_JOIN[design.kind].bandWidth} compact={compactLugs} reach={meshBand} short={shortLugs} later={later} />
+      <RoundLugs style={lugStyle ?? design.lugStyle} metal={design.metal} bandWidth={bandWidth ?? WATCH_JOIN[design.kind].bandWidth} compact={compactLugs} reach={meshBand} short={shortLugs} />
       {chrono ? (
         <ChronoSide color={design.crownColor} face={design.crownFace} />
       ) : (
@@ -678,30 +645,6 @@ function warmMetal(color: string) {
   const green = (value >> 8) & 255;
   const blue = value & 255;
   return red > blue + 24 && red > 140 && green > blue + 8;
-}
-
-function hexLuma(color: string) {
-  const value = Number.parseInt(color.slice(1), 16);
-  if (!Number.isFinite(value)) return 128;
-  return (((value >> 16) & 255) + ((value >> 8) & 255) + (value & 255)) / 3;
-}
-
-// Watches trained after the fed set. Older watches keep the geometry they already matched.
-function laterWatch(design: WatchDesign) {
-  const mesh = !design.bracelet && !design.leather;
-  const cols = design.bracelet?.columns ?? 0;
-  const warmCase = warmMetal(design.metal);
-  const warmBand = warmMetal(design.bandColor);
-  const warmCenter = warmMetal(design.centerColor);
-  if (design.bezelStones && !design.leather && design.kind === "round" && warmMetal(design.bandColor)) return true;
-  if (design.kind === "chrono" && design.leather && hexLuma(design.leather) < 50 && warmCase) return true;
-  if (design.kind === "square" && mesh && hexLuma(design.bandColor) < 80 && warmCase) return true;
-  if (design.kind === "round" && mesh && hexLuma(design.metal) < 45 && design.accent && warmMetal(design.accent)) return true;
-  if (design.lugStyle === "integrated" && cols === 3 && !design.leather && !ceramicCenter(design.centerColor, design.bandColor)) {
-    if (warmCase && !warmBand) return true;
-    if (!warmCase && !warmBand && !warmCenter && design.bezel !== "fluted" && hexLuma(design.centerColor) > 80) return true;
-  }
-  return false;
 }
 
 function shiftHex(color: string, amount: number) {
@@ -957,7 +900,6 @@ function RoundLugs({
   compact = false,
   reach = false,
   short = false,
-  later = false,
 }: {
   style: LugStyle;
   metal: string;
@@ -965,7 +907,6 @@ function RoundLugs({
   compact?: boolean;
   reach?: boolean;
   short?: boolean;
-  later?: boolean;
 }) {
   const half = bandWidth / 2;
   const taperedGeo = useMemo(() => {
@@ -990,10 +931,10 @@ function RoundLugs({
       bevelSize: 0.01,
       bevelSegments: 2,
     });
-    geo.translate(0, 0, short ? (later ? -0.02 : -0.26) : -lugDepth);
+    geo.translate(0, 0, short ? -0.26 : -lugDepth);
     geo.computeVertexNormals();
     return geo;
-  }, [compact, short, later]);
+  }, [compact, short]);
   useEffect(() => () => taperedGeo.dispose(), [taperedGeo]);
 
   if (style === "center") {
@@ -1016,11 +957,6 @@ function RoundLugs({
   }
   if (style === "straight") {
     const xOff = half + 0.014;
-    const seated = later && reach;
-    const barY = seated ? 0.68 : 0.76;
-    const barH = 0.28;
-    const pinY = seated ? 0.73 : 0.855;
-    const barZ = seated ? 0.06 : -0.092;
     return (
       <group>
         {[1, -1].map((dir) => (
@@ -1028,15 +964,15 @@ function RoundLugs({
             {[-1, 1].map((side) => (
               <RoundedBox
                 key={`${dir}-${side}`}
-                args={[0.052, barH, 0.068]}
+                args={[0.052, 0.28, 0.068]}
                 radius={0.014}
                 smoothness={2}
-                position={[side * xOff, dir * barY, barZ]}
+                position={[side * xOff, dir * 0.76, -0.092]}
               >
                 <Polished color={metal} />
               </RoundedBox>
             ))}
-            <mesh position={[0, dir * pinY, barZ]} rotation={[0, 0, Math.PI / 2]}>
+            <mesh position={[0, dir * 0.855, -0.092]} rotation={[0, 0, Math.PI / 2]}>
               <cylinderGeometry args={[0.024, 0.024, bandWidth * 1.02, 16]} />
               <Polished color={metal} />
             </mesh>
@@ -1241,11 +1177,10 @@ function SquareCase({ design, hideBack = false }: { parts: WatchParts; design: W
   const dialR = (Math.min(CASE_W, caseH) / 2) * (roundDial ? design.bezelFrac : 0.7);
   return (
     <>
-      <RoundedBox args={[CASE_W, caseH, CASE_D]} radius={design.crownStyle === "guarded" ? 0.03 : 0.09} smoothness={4} creaseAngle={0.4}>
+      <RoundedBox args={[CASE_W, caseH, CASE_D]} radius={0.09} smoothness={4} creaseAngle={0.4}>
         <Polished color={design.metal} />
       </RoundedBox>
-      {roundDial && design.crownStyle !== "guarded" ? null : <Bezel color={design.metal} caseH={caseH} />}
-      {design.crownStyle === "guarded" ? <SquareChronoMarks color={design.metal} caseH={caseH} /> : null}
+      {roundDial ? null : <Bezel color={design.metal} caseH={caseH} />}
       <mesh position={[0, 0, CASE_D / 2 + 0.02]}>
         {roundDial ? <circleGeometry args={[dialR, 72]} /> : <planeGeometry args={[CASE_W * 0.72, caseH * 0.74]} />}
         {dialMap ? (
@@ -1274,7 +1209,7 @@ function SquareCase({ design, hideBack = false }: { parts: WatchParts; design: W
       ) : (
         <PlainFace z={-(CASE_D / 2 + 0.012)} color={design.metal} flip w={CASE_W * 0.78} h={caseH * 0.78} />
       )}
-      <Crown color={design.crownColor || design.metal} cabochon={design.cabochon} pushers={design.crownStyle === "guarded"} />
+      <Crown color={design.crownColor || design.metal} />
     </>
   );
 }
@@ -1297,7 +1232,7 @@ function Bezel({ color, caseH }: { color: string; caseH: number }) {
   );
 }
 
-function Crown({ color, cabochon = false, pushers = false }: { color: string; cabochon?: boolean; pushers?: boolean }) {
+function Crown({ color }: { color: string }) {
   return (
     <group position={[CASE_W / 2 + 0.01, 0, 0]} rotation={[0, 0, -Math.PI / 2]}>
       <mesh position={[0, 0.035, 0]}>
@@ -1307,66 +1242,6 @@ function Crown({ color, cabochon = false, pushers = false }: { color: string; ca
       <mesh position={[0, 0.08, 0]}>
         <cylinderGeometry args={[0.072, 0.068, 0.048, 24]} />
         <Polished color={color} />
-      </mesh>
-      {cabochon ? (
-        <mesh position={[0, 0.108, 0]}>
-          <sphereGeometry args={[0.026, 16, 12]} />
-          <meshStandardMaterial color="#1a4f86" roughness={0.16} metalness={0.12} />
-        </mesh>
-      ) : null}
-      {pushers || cabochon ? (
-        <>
-          <mesh position={[0.16, 0.04, 0]}>
-            <cylinderGeometry args={[0.022, 0.022, 0.04, 12]} />
-            <Polished color={color} />
-          </mesh>
-          <mesh position={[-0.16, 0.04, 0]}>
-            <cylinderGeometry args={[0.022, 0.022, 0.04, 12]} />
-            <Polished color={color} />
-          </mesh>
-        </>
-      ) : null}
-    </group>
-  );
-}
-
-function SquareChronoMarks({ color, caseH }: { color: string; caseH: number }) {
-  const label = useMemo(() => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 512;
-    canvas.height = 96;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return null;
-    ctx.fillStyle = color;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = "#241c16";
-    ctx.font = "600 42px sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("CHRONOGRAPH", canvas.width / 2, canvas.height / 2);
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.needsUpdate = true;
-    return texture;
-  }, [color]);
-  useEffect(() => () => label?.dispose(), [label]);
-  const screws = [
-    [-0.46, caseH * 0.38],
-    [0.46, caseH * 0.38],
-    [-0.46, -caseH * 0.3],
-    [0.46, -caseH * 0.3],
-  ];
-  return (
-    <group>
-      {screws.map(([x, y]) => (
-        <mesh key={`${x}-${y}`} position={[x, y, CASE_D / 2 + 0.03]} rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.034, 0.034, 0.02, 16]} />
-          <meshStandardMaterial color="#141618" metalness={0.75} roughness={0.32} />
-        </mesh>
-      ))}
-      <mesh position={[0, -caseH * 0.4, CASE_D / 2 + 0.03]} rotation={[0, 0, 0]}>
-        <boxGeometry args={[0.62, 0.09, 0.012]} />
-        <meshStandardMaterial color={color} map={label ?? undefined} metalness={0.45} roughness={0.42} />
       </mesh>
     </group>
   );
@@ -1578,12 +1453,12 @@ function DateWindow({ chrono }: { chrono: boolean }) {
   );
 }
 
-function wristCurve(ry: number, dir: 1 | -1, tuck = 0, reach = 0, z0 = -0.12, hugEdge = false, close = false, leather = false, seatStrap = false) {
+function wristCurve(ry: number, dir: 1 | -1, tuck = 0, reach = 0, z0 = -0.12, hugEdge = false, close = false, leather = false) {
   // Start behind the bezel/dial rim at the lug join so the band never crosses the dial or bezel.
   // A square case starts on its own edge. The 0.75 floor is the round-watch lug line.
   // Leather leaves between the lugs. A step past the rim lays the strap across the bezel.
   const entry = (hugEdge ? ry * 0.99 : Math.max(0.75, ry * 1.01)) - tuck;
-  const leave = close ? ry * (leather ? (seatStrap ? 1.0 : 0.97) : 1.012) : ry * 1.14 + reach;
+  const leave = close ? ry * (leather ? 0.97 : 1.012) : ry * 1.14 + reach;
   const center = Math.max(0.72, ry * 0.84);
   const radius = Math.hypot(leave, center);
   const start = Math.atan2(leave, center);
@@ -1591,7 +1466,7 @@ function wristCurve(ry: number, dir: 1 | -1, tuck = 0, reach = 0, z0 = -0.12, hu
     new THREE.Vector3(0, dir * entry, z0),
     new THREE.Vector3(0, dir * leave, close ? z0 - 0.01 : z0 - 0.04),
   ];
-  if (close) points.push(new THREE.Vector3(0, dir * (ry * (leather ? (seatStrap ? 1.02 : 0.99) : 1.08)), z0 - 0.02));
+  if (close) points.push(new THREE.Vector3(0, dir * (ry * (leather ? 0.99 : 1.08)), z0 - 0.02));
   for (let i = 1; i <= 10; i++) {
     const angle = start + ((Math.PI - start) * i) / 10;
     const y = i === 10 ? dir * 0.008 : dir * Math.sin(angle) * radius;
@@ -1601,8 +1476,8 @@ function wristCurve(ry: number, dir: 1 | -1, tuck = 0, reach = 0, z0 = -0.12, hu
   return new THREE.CatmullRomCurve3(points, false, "catmullrom", 0.25);
 }
 
-function halfCurve(ry: number, dir: 1 | -1, tuck = 0, z0 = -0.12, hugEdge = false, close = false, leather = false, seatStrap = false) {
-  return wristCurve(ry, dir, tuck, 0, z0, hugEdge, close, leather, seatStrap);
+function halfCurve(ry: number, dir: 1 | -1, tuck = 0, z0 = -0.12, hugEdge = false, close = false, leather = false) {
+  return wristCurve(ry, dir, tuck, 0, z0, hugEdge, close, leather);
 }
 
 function ClosedLoop({
@@ -1618,7 +1493,6 @@ function ClosedLoop({
   face,
   strap = null,
   meetCase = false,
-  later = false,
 }: {
   mouth: { rx: number; ry: number };
   width: number;
@@ -1633,8 +1507,6 @@ function ClosedLoop({
   strap?: HTMLCanvasElement | null;
   /** Square mesh. The band leaves the case edge instead of floating behind it. */
   meetCase?: boolean;
-  /** Newer watches sit the strap on the case. Older watches keep the lug join. */
-  later?: boolean;
 }) {
   const strapMap = useCanvasMap(strap);
   useLayoutEffect(() => {
@@ -1645,12 +1517,10 @@ function ClosedLoop({
     strapMap.needsUpdate = true;
   }, [strapMap]);
   const meshBand = !build && !leather;
-  // Older straps leave between the lugs. Newer ones sit on the case face.
-  const tuck = later ? (meetCase ? 0 : leather || meshBand ? 0.035 : 0) : meetCase ? 0.012 : leather ? 0.22 : meshBand ? 0.25 : 0;
-  const z0 = later ? (meetCase ? CASE_D / 2 - 0.02 : leather || meshBand ? 0.06 : -0.12) : meetCase ? 0.02 : leather ? -0.16 : meshBand ? -0.24 : -0.12;
-  const seatStrap = later && Boolean(leather);
-  const upper = useMemo(() => halfCurve(mouth.ry, 1, tuck, z0, meetCase, Boolean(leather) || meshBand, Boolean(leather), seatStrap), [mouth.ry, tuck, z0, meetCase, leather, meshBand, seatStrap]);
-  const lower = useMemo(() => halfCurve(mouth.ry, -1, tuck, z0, meetCase, Boolean(leather) || meshBand, Boolean(leather), seatStrap), [mouth.ry, tuck, z0, meetCase, leather, meshBand, seatStrap]);
+  const tuck = meetCase ? 0.012 : leather ? 0.22 : meshBand ? 0.25 : 0;
+  const z0 = meetCase ? 0.02 : leather ? -0.16 : meshBand ? -0.24 : -0.12;
+  const upper = useMemo(() => halfCurve(mouth.ry, 1, tuck, z0, meetCase, Boolean(leather) || meshBand, Boolean(leather)), [mouth.ry, tuck, z0, meetCase, leather, meshBand]);
+  const lower = useMemo(() => halfCurve(mouth.ry, -1, tuck, z0, meetCase, Boolean(leather) || meshBand, Boolean(leather)), [mouth.ry, tuck, z0, meetCase, leather, meshBand]);
   const endT = leather ? (clasp === "tang" ? 0.998 : 0.985) : clasp === "safety" ? 0.978 : clasp === "deployant" ? 0.955 : clasp === "hook" ? 0.97 : 0.995;
   const ribbons = useMemo(
     () => (build ? [] : [loopGeometry(upper, width, Boolean(leather), endT), loopGeometry(lower, width, Boolean(leather), endT)]),
@@ -2820,7 +2690,6 @@ function LinkBracelet({
   lugStyle = "tapered",
   hugCase = false,
   flatCase = false,
-  later = false,
 }: {
   dir: 1 | -1;
   mouth: { rx: number; ry: number };
@@ -2833,20 +2702,18 @@ function LinkBracelet({
   lugStyle?: LugStyle;
   hugCase?: boolean;
   flatCase?: boolean;
-  later?: boolean;
 }) {
   const ceramic = ceramicCenter(center, metal);
   const twoTone = !ceramic && warmMetal(center) && !warmMetal(metal);
   const flushJoin = lugStyle === "tapered" && !flatCase;
-  const seatRow = later && !ceramic && (build.columns === 3 || build.columns === 5);
-  const endOuter = flushJoin ? (build.columns === 5 ? BAND_MEET.y : seatRow ? 0 : 0.72) : 0;
+  const endOuter = flushJoin ? (build.columns === 5 ? BAND_MEET.y : 0.72) : 0;
   const links = useMemo(
-    () => buildLinkChain(dir, mouth, width, build, clasp, hasClaspFace, ceramic, twoTone, endOuter, hugCase, lugStyle === "integrated", flatCase, seatRow, later),
-    [dir, mouth.rx, mouth.ry, width, build, clasp, hasClaspFace, ceramic, twoTone, endOuter, hugCase, lugStyle, flatCase, seatRow, later],
+    () => buildLinkChain(dir, mouth, width, build, clasp, hasClaspFace, ceramic, twoTone, endOuter, hugCase, lugStyle === "integrated", flatCase),
+    [dir, mouth.rx, mouth.ry, width, build, clasp, hasClaspFace, ceramic, twoTone, endOuter, hugCase, lugStyle, flatCase],
   );
   return (
     <group>
-      {flushJoin && build.columns !== 5 && !seatRow ? (
+      {flushJoin && build.columns !== 5 ? (
         <CurvedEndRow
           dir={dir}
           width={width}
@@ -3023,8 +2890,6 @@ function buildLinkChain(
   hugCase = false,
   integrated = false,
   flatCase = false,
-  seatCase = false,
-  later = false,
 ) {
   let ovalTuck = 0;
   if (hugCase) {
@@ -3111,7 +2976,7 @@ function buildLinkChain(
       : toneRails
         ? along * 1.06
         : along * (toneRails ? 1.02 : twoTone && build.columns === 3 ? 1.045 : build.columns === 3 && !ceramic ? 1.04 : ceramic ? 1.1 : build.pitch && build.pitch > 0.12 ? 1.02 : 1.0);
-  const startY = endOuter > 0 ? endOuter : hugCase ? 0 : mouth.ry * (later ? (ceramic ? 0.9 : twoTone && build.columns === 5 ? 0.9 : build.columns === 3 ? 0.9 : 1.08) : ceramic ? 0.9 : twoTone && build.columns === 5 ? 0.9 : twoTone && build.columns === 3 ? 1.0 : 1.08);
+  const startY = endOuter > 0 ? endOuter : hugCase ? 0 : mouth.ry * (ceramic ? 0.9 : twoTone && build.columns === 5 ? 0.9 : twoTone && build.columns === 3 ? 1.0 : 1.08);
   let outerAt = flatCase ? along * 0.5 : 0;
   const length = curve.getLength();
   if (!flatCase) {
@@ -3191,119 +3056,6 @@ function buildLinkChain(
       link.qw = turn.w;
     }
   }
-  if (!later) {
-    // Fed watches. The end link, the integrated lug, and the lock stay where they were.
-    if (build.columns === 5 && !twoTone && links.length >= 5) {
-      const caseR = 0.745;
-      const along = BAND_MEET.endAlong;
-      const openFace = endOuter === 0;
-      for (let i = 0; i < 5; i++) {
-        const link = links[i];
-        if (twoTone && link.brushed) continue;
-        if (openFace) {
-          const sign = dir;
-          const basis = new THREE.Matrix4().makeBasis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, sign, 0), new THREE.Vector3(0, 0, 1));
-          const turn = new THREE.Quaternion().setFromRotationMatrix(basis);
-          link.qx = turn.x;
-          link.qy = turn.y;
-          link.qz = turn.z;
-          link.qw = turn.w;
-          link.y = sign * (caseR - FACE_JOIN.tuck + along / 2);
-          link.z = FACE_JOIN.z;
-          link.along = along;
-          continue;
-        }
-        const turn = new THREE.Quaternion(link.qx, link.qy, link.qz, link.qw);
-        const tangent = new THREE.Vector3(0, 1, 0).applyQuaternion(turn);
-        if (Math.abs(tangent.y) < 0.2) continue;
-        const sign = Math.sign(link.y || 1);
-        const wantY = sign * (caseR - BAND_MEET.seat + along / 2);
-        const delta = Math.max(-0.2, Math.min(0.2, (wantY - link.y) / tangent.y));
-        link.x += tangent.x * delta;
-        link.y += tangent.y * delta;
-        link.z += tangent.z * delta;
-        link.z += 0.06;
-        link.along = along;
-      }
-    }
-    if (integrated && build.columns === 3 && links.length >= 3) {
-      const caseR = 0.745;
-      const along = 0.18;
-      for (let i = 0; i < 3; i++) {
-        const link = links[i];
-        const turn = new THREE.Quaternion(link.qx, link.qy, link.qz, link.qw);
-        const tangent = new THREE.Vector3(0, 1, 0).applyQuaternion(turn);
-        if (Math.abs(tangent.y) < 0.2) continue;
-        const sign = Math.sign(link.y || 1);
-        const rowAlong = ceramic ? link.along : along;
-        const wantY = sign * (caseR - (ceramic ? 0.01 : 0.02) + rowAlong / 2);
-        const delta = Math.max(-0.28, Math.min(0.28, (wantY - link.y) / tangent.y));
-        link.x += tangent.x * delta;
-        link.y += tangent.y * delta;
-        link.z += tangent.z * delta;
-        link.z += ceramic ? 0.04 : 0.07;
-        if (!ceramic) {
-          link.along = along;
-          link.across *= 1.2;
-          link.offset *= 1.16;
-        }
-      }
-    }
-    if ((integrated || ceramic) && build.columns === 3 && !flatCase && links.length >= 3) {
-      const caseR = 0.745;
-      const along = links[0].along;
-      const sign = dir;
-      const basis = new THREE.Matrix4().makeBasis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, sign, 0), new THREE.Vector3(0, 0, 1));
-      const turn = new THREE.Quaternion().setFromRotationMatrix(basis);
-      for (let i = 0; i < 3; i++) {
-        const link = links[i];
-        link.qx = turn.x;
-        link.qy = turn.y;
-        link.qz = turn.z;
-        link.qw = turn.w;
-        link.x = 0;
-        link.y = sign * (caseR - 0.08 + along / 2);
-        link.z = 0.02;
-      }
-      if (ceramic && links.length >= 6) {
-        const outer = Math.abs(links[0].y) + links[0].along / 2;
-        const gap = links[0].along * 0.08;
-        const inner2 = Math.abs(links[3].y) - links[3].along / 2;
-        const shift = inner2 - (outer + gap);
-        if (shift > 0.01) {
-          for (let i = 3; i < links.length; i++) links[i].y -= sign * shift;
-        }
-      }
-    } else if (build.columns === 3 && !flatCase && links.length >= 3) {
-      const caseR = 0.745;
-      for (let i = 0; i < 3; i++) {
-        const link = links[i];
-        const sign = Math.sign(link.y || dir);
-        const inner = Math.abs(link.y) - link.along / 2;
-        const covered = caseR - 0.02;
-        if (inner > covered) link.y = sign * (covered + link.along / 2);
-        if (link.z < -0.02) link.z = 0.0;
-      }
-    }
-    if (clasp === "butterfly" && hasClaspFace && links.length > 0) {
-      let nearest = Infinity;
-      for (const link of links) nearest = Math.min(nearest, Math.abs(link.y));
-      const edge = CLASP_MEET.butterfly;
-      for (const link of links) {
-        if (Math.abs(link.y) > nearest + 0.02) continue;
-        const turn = new THREE.Quaternion(link.qx, link.qy, link.qz, link.qw);
-        const tangent = new THREE.Vector3(0, 1, 0).applyQuaternion(turn);
-        if (Math.abs(tangent.y) < 0.2) continue;
-        const faceY = link.y + tangent.y * (link.along / 2);
-        const target = Math.sign(link.y || 1) * edge;
-        const delta = Math.max(-0.05, Math.min(0.05, (target - faceY) / tangent.y));
-        link.x += tangent.x * delta;
-        link.y += tangent.y * delta;
-        link.z += tangent.z * delta;
-      }
-    }
-    return links;
-  }
   // The first row is the end link. Pull it onto the case and lengthen it so the band meets the rim.
   if (build.columns === 5 && !twoTone && links.length >= 5) {
     const caseR = 0.745;
@@ -3313,25 +3065,17 @@ function buildLinkChain(
       const link = links[i];
       if (twoTone && link.brushed) continue;
       if (openFace) {
-        // Keep this row the same links as the rest of the bracelet and sit it on the bezel face.
-        const fit = Math.min(Math.max(link.along, 0.08), 0.12);
-        const turn = new THREE.Quaternion(link.qx, link.qy, link.qz, link.qw);
-        const tangent = new THREE.Vector3(0, 1, 0).applyQuaternion(turn);
-        link.along = fit;
-        if (Math.abs(tangent.y) >= 0.25) {
-          const half = fit / 2;
-          const yA = link.y + tangent.y * half;
-          const yB = link.y - tangent.y * half;
-          const innerY = Math.abs(yA) < Math.abs(yB) ? yA : yB;
-          const want = dir * (caseR - FACE_JOIN.tuck);
-          const k = Math.max(-0.45, Math.min(0.45, (want - innerY) / tangent.y));
-          link.x += tangent.x * k;
-          link.y += tangent.y * k;
-          link.z += tangent.z * k;
-        } else {
-          link.y = dir * (caseR - FACE_JOIN.tuck + fit / 2);
-        }
-        link.z = 0.05;
+        // No lug horn covers this joint. Seat the end link on the case face, or it floats above the bezel.
+        const sign = dir;
+        const basis = new THREE.Matrix4().makeBasis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, sign, 0), new THREE.Vector3(0, 0, 1));
+        const turn = new THREE.Quaternion().setFromRotationMatrix(basis);
+        link.qx = turn.x;
+        link.qy = turn.y;
+        link.qz = turn.z;
+        link.qw = turn.w;
+        link.y = sign * (caseR - FACE_JOIN.tuck + along / 2);
+        link.z = FACE_JOIN.z;
+        link.along = along;
         continue;
       }
       const turn = new THREE.Quaternion(link.qx, link.qy, link.qz, link.qw);
@@ -3347,52 +3091,34 @@ function buildLinkChain(
       link.z += 0.06;
       link.along = along;
     }
-    if (openFace && links.length >= 10) {
-      const outer = Math.abs(links[0].y) + links[0].along / 2;
-      const inner2 = Math.abs(links[5].y) - links[5].along / 2;
-      const shift = inner2 - (outer + 0.003);
-      if (shift > 0.003) {
-        for (let i = 5; i < links.length; i++) links[i].y -= dir * shift;
-      }
-      for (let i = 5; i < Math.min(links.length, 10); i++) {
-        if (links[i].z < 0.02) links[i].z = 0.02;
-      }
-    }
   }
-  // Integrated bracelet: the end row is the same links, seated on the bezel so the pattern meets the case.
+  // Integrated bracelet: the end link is the lug. Seat it on the case rim and flare it to the chord in the photo.
   if (integrated && build.columns === 3 && links.length >= 3) {
     const caseR = 0.745;
+    const along = 0.18;
     for (let i = 0; i < 3; i++) {
       const link = links[i];
       const turn = new THREE.Quaternion(link.qx, link.qy, link.qz, link.qw);
       const tangent = new THREE.Vector3(0, 1, 0).applyQuaternion(turn);
-      if (Math.abs(tangent.y) < 0.2) {
-        if (!ceramic) link.z = 0.05;
-        continue;
-      }
+      if (Math.abs(tangent.y) < 0.2) continue;
       const sign = Math.sign(link.y || 1);
-      const wantY = sign * (caseR - (ceramic ? 0.01 : 0.012) + link.along / 2);
-      const delta = Math.max(-0.35, Math.min(0.35, (wantY - link.y) / tangent.y));
+      const rowAlong = ceramic ? link.along : along;
+      const wantY = sign * (caseR - (ceramic ? 0.01 : 0.02) + rowAlong / 2);
+      const delta = Math.max(-0.28, Math.min(0.28, (wantY - link.y) / tangent.y));
       link.x += tangent.x * delta;
       link.y += tangent.y * delta;
       link.z += tangent.z * delta;
-      if (!ceramic) link.z = 0.05;
-      else link.z += 0.04;
-    }
-    if (!ceramic && links.length >= 6) {
-      const outer = Math.abs(links[0].y) + links[0].along / 2;
-      const inner2 = Math.abs(links[3].y) - links[3].along / 2;
-      const shift = inner2 - (outer + 0.003);
-      if (shift > 0.003) {
-        for (let i = 3; i < links.length; i++) links[i].y -= dir * shift;
-      }
-      for (let i = 3; i < Math.min(links.length, 6); i++) {
-        if (links[i].z < 0.02) links[i].z = 0.02;
+      // The band curve sits behind the case. Bring the end link forward so it covers the rim instead of leaving a ring.
+      link.z += ceramic ? 0.04 : 0.07;
+      if (!ceramic) {
+        link.along = along;
+        link.across *= 1.2;
+        link.offset *= 1.16;
       }
     }
   }
-  // Ceramic end links are the lugs. They lie on the case face, with the rim covering the inner edge.
-  if (ceramic && build.columns === 3 && !flatCase && links.length >= 3) {
+  // Integrated and ceramic end links are the lugs. They lie on the case face, with the rim covering the inner edge.
+  if ((integrated || ceramic) && build.columns === 3 && !flatCase && links.length >= 3) {
     const caseR = 0.745;
     const along = links[0].along;
     const sign = dir;
@@ -3417,7 +3143,7 @@ function buildLinkChain(
         for (let i = 3; i < links.length; i++) links[i].y -= sign * shift;
       }
     }
-  } else if (!integrated && build.columns === 3 && !flatCase && links.length >= 3) {
+  } else if (build.columns === 3 && !flatCase && links.length >= 3) {
     const caseR = 0.745;
     for (let i = 0; i < 3; i++) {
       const link = links[i];
@@ -3426,60 +3152,6 @@ function buildLinkChain(
       const covered = caseR - 0.02;
       if (inner > covered) link.y = sign * (covered + link.along / 2);
       if (link.z < -0.02) link.z = 0.0;
-    }
-  }
-  if (seatCase && links.length >= build.columns) {
-    const caseR = 0.745;
-    const cols = build.columns === 5 ? 5 : 3;
-    const sign = dir;
-    const inner = Math.abs(links[0].y) - links[0].along / 2;
-    const target = caseR - 0.03;
-    if (inner > target + 0.012) {
-      const pull = inner - target;
-      for (const link of links) link.y -= sign * pull;
-      for (let i = 0; i < cols; i++) {
-        if (links[i].z < 0.01) links[i].z = 0.02;
-      }
-    }
-    if (links.length >= cols * 2) {
-      const outer = Math.abs(links[0].y) + links[0].along / 2;
-      const inner2 = Math.abs(links[cols].y) - links[cols].along / 2;
-      const shift = inner2 - (outer + 0.004);
-      if (shift > 0.004) {
-        for (let i = cols; i < links.length; i++) links[i].y -= sign * shift;
-      }
-    }
-  }
-  // The curve tilts the end row back, so it clears the next row in depth and a gap shows.
-  // Lay the first two rows flat on the bezel, butted together, in the same link pattern.
-  const layJoint = !ceramic && !flatCase && ((integrated && build.columns === 3) || (build.columns === 5 && !twoTone && endOuter === 0));
-  if (layJoint && links.length >= build.columns) {
-    const cols = build.columns;
-    const sign = dir;
-    const caseR = 0.745;
-    const basis = new THREE.Matrix4().makeBasis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, sign, 0), new THREE.Vector3(0, 0, 1));
-    const turn = new THREE.Quaternion().setFromRotationMatrix(basis);
-    const place = (link: (typeof links)[number], inner: number, z: number) => {
-      link.qx = turn.x;
-      link.qy = turn.y;
-      link.qz = turn.z;
-      link.qw = turn.w;
-      link.y = sign * (inner + link.along / 2);
-      link.z = z;
-    };
-    const rim = caseR - 0.012;
-    for (let i = 0; i < cols; i++) place(links[i], rim, 0.05);
-    const outer = rim + links[0].along;
-    if (links.length >= cols * 2) {
-      for (let i = cols; i < cols * 2; i++) place(links[i], outer + 0.004, 0.04);
-      if (links.length >= cols * 3) {
-        const outer2 = outer + 0.004 + links[cols].along;
-        const inner3 = Math.abs(links[cols * 2].y) - links[cols * 2].along / 2;
-        const shift = inner3 - (outer2 + 0.004);
-        if (shift > 0.004) {
-          for (let i = cols * 2; i < links.length; i++) links[i].y -= sign * shift;
-        }
-      }
     }
   }
   // Seat the last row on a photo plate. A plain lock already sits on this same curve, so the end links are left on it.
@@ -3498,22 +3170,6 @@ function buildLinkChain(
       link.x += tangent.x * delta;
       link.y += tangent.y * delta;
       link.z += tangent.z * delta;
-    }
-  }
-  // Lengthen the last row straight toward the lock. Its other edge stays on the previous row.
-  if ((clasp === "deployant" || clasp === "butterfly") && !flatCase && links.length >= build.columns) {
-    const meet = CLASP_MEET.plain;
-    let nearest = Infinity;
-    for (const link of links) nearest = Math.min(nearest, Math.abs(link.y));
-    for (const link of links) {
-      if (Math.abs(link.y) > nearest + 0.03) continue;
-      const face = Math.abs(link.y) - link.along / 2;
-      const gap = face - meet;
-      if (gap < 0.008) continue;
-      const grow = Math.min(0.16, gap);
-      const sign = Math.sign(link.y || dir);
-      link.along += grow;
-      link.y -= sign * (grow / 2);
     }
   }
   return links;
