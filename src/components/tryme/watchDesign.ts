@@ -244,7 +244,8 @@ export async function readWatchDesign(
     if (circle.kind === "round" && circle.radius > 4) {
       const finish = readFinish(read.data, read.width, read.height, circle);
       design.bezel = finish.bezel;
-      if (stoneBezel(read.data, read.width, read.height, circle)) {
+      // Fluted bezels stay fluted. Stones are only the rose pavé, not steel highlights.
+      if (finish.bezel !== "fluted" && stoneBezel(read.data, read.width, read.height, circle)) {
         design.bezel = "smooth";
         design.bezelStones = true;
       }
@@ -740,7 +741,7 @@ export async function readWatchDesign(
   if (!stripPlate && !fromStrip && !keepClasp && !keptMeshPlate && (casebackOnly || (design.claspFace && !plateHasInk(design.claspFace)))) {
     design.claspFace = null;
   }
-  if (!design.claspFace && design.bracelet && !design.leather && back && !backIsDial && design.clasp !== "tang") {
+  if (!design.claspFace && design.bracelet && !design.leather && back && !backIsDial && design.clasp !== "tang" && design.clasp !== "butterfly") {
     const marked = rightWordPlate(back);
     if (marked && plateHasInk(marked)) {
       design.clasp = "deployant";
@@ -762,23 +763,7 @@ export async function readWatchDesign(
   if (!design.claspFace && !design.leather && back && !backIsDial && !casebackOnly && design.clasp !== "tang") {
     const marked = brushedClaspPlate(back);
     if (marked && plateHasInk(marked)) {
-      const bytes = marked.getContext("2d")?.getImageData(0, 0, marked.width, marked.height).data;
-      let tone = 140;
-      if (bytes && bytes.length > 16) {
-        let sum = 0;
-        let count = 0;
-        for (let i = 0; i < bytes.length; i += 16) {
-          sum += (bytes[i] + bytes[i + 1] + bytes[i + 2]) / 3;
-          count += 1;
-        }
-        tone = sum / Math.max(1, count);
-      }
-      // A bright engraved plate on a five-link bracelet stays a butterfly and keeps the writing.
-      // A coloured plate is the folding lock in the photo, so it becomes a deployant.
-      if (design.clasp === "butterfly" && tone < 155) {
-        design.clasp = "deployant";
-        design.claspPushers = true;
-      }
+      // A butterfly stays a butterfly. The plate only supplies the writing.
       design.claspFace = marked;
     }
   }
@@ -2665,7 +2650,9 @@ function resolveFrontCircle(data: Uint8ClampedArray, width: number, height: numb
         if (luma > 16 && luma < 70 && spread < 28) dark += 1;
       }
     }
-    if ((subdialCount(peeled, width, height, subFace) >= 2 || (warm >= 8 && dark >= 24))) {
+    const subs = subdialCount(peeled, width, height, subFace);
+    // A dress watch has no subdial. Do not turn it into a chronograph from the strap colour alone.
+    if (subs >= 2 || (subs >= 1 && warm >= 12 && dark >= 30)) {
       return { ...face, kind: "chrono" };
     }
   }
@@ -2919,7 +2906,19 @@ function stoneBezel(data: Uint8ClampedArray, width: number, height: number, circ
       angles.add(Math.round(Math.atan2(dy, dx) * 4));
     }
   }
-  return gems >= 24 && angles.size >= 8;
+  let warmRing = 0;
+  let ring = 0;
+  for (let y = 2; y < height - 2; y += 3) {
+    for (let x = 2; x < width - 2; x += 3) {
+      const dist = Math.hypot(x - circle.cx, (y - circle.cy) / Math.max(0.2, circle.ry / Math.max(1, circle.radius)));
+      if (dist < circle.radius * 0.86 || dist > circle.radius * 1.08) continue;
+      const index = (y * width + x) * 4;
+      if (isSheet(data, index)) continue;
+      ring += 1;
+      if (data[index] > data[index + 2] + 18 && data[index] > 120) warmRing += 1;
+    }
+  }
+  return gems >= 24 && angles.size >= 8 && ring > 20 && warmRing > ring * 0.35;
 }
 
 function readFinish(data: Uint8ClampedArray, width: number, height: number, circle: CircleRead) {

@@ -693,7 +693,7 @@ function laterWatch(design: WatchDesign) {
   const warmCase = warmMetal(design.metal);
   const warmBand = warmMetal(design.bandColor);
   const warmCenter = warmMetal(design.centerColor);
-  if (design.bezelStones) return true;
+  if (design.bezelStones && !design.leather && design.kind === "round" && warmMetal(design.bandColor)) return true;
   if (design.kind === "chrono" && design.leather && hexLuma(design.leather) < 50 && warmCase) return true;
   if (design.kind === "square" && mesh && hexLuma(design.bandColor) < 80 && warmCase) return true;
   if (design.kind === "round" && mesh && hexLuma(design.metal) < 45 && design.accent && warmMetal(design.accent)) return true;
