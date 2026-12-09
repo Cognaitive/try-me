@@ -749,7 +749,13 @@ export async function readWatchDesign(
     const disc = plate
       ? { ...plate, radius: short, ry: short }
       : metalDisc(read.data, read.width, read.height);
-    const bump = disc ? crownBumpAngle(read.data, read.width, read.height, disc) : null;
+    let bump = disc ? crownBumpAngle(read.data, read.width, read.height, disc) : null;
+    const levelMesh = design.clasp === "safety" && !design.bracelet && !design.leather && warmColorHex(design.bandColor);
+    if (levelMesh) {
+      const quarter = Math.PI / 2;
+      const squared = bump === null ? 0 : Math.round(bump / quarter) * quarter;
+      bump = squared + Math.PI;
+    }
     if (bump !== null) design.caseback = aimCaseback(design.caseback, bump);
   }
   if (design.caseback && design.kind === "square") design.caseback = engraveOnMetal(design.caseback, design.caseColor);
