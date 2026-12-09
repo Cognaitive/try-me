@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { requestBlenderWatch } from "@/components/tryme/requestBlenderWatch";
 import { emptyDesign, readWatchDesign, WATCH_JOIN, type BraceletBuild, type ClaspKind, type LugStyle, type WatchDesign } from "@/components/tryme/watchDesign";
 import { BAND_MEET, CASE_SIDE, CHRONO_SIDE, CLASP_CLEARANCE, CLASP_LOCK, CLASP_MEET, CLASP_PLATE_Z, FACE_JOIN, FLUTE, MESH_PLATE, MESH_WEAVE, OVAL_MEET, SIMPLE_LOCK_Z, SQUARE_BAND, TONE_ROW } from "@/components/tryme/watchPhases";
+import type { WatchReferenceId } from "@/components/tryme/watchProfiles";
 
 const TARGET_SIZE = 3.85;
 const CASE_W = 1.22;
@@ -21,9 +22,9 @@ export type WatchParts = {
   strip: string | null;
 };
 
-export function AssembledWatch({ parts }: { parts: WatchParts }) {
+export function AssembledWatch({ parts, referenceId = null }: { parts: WatchParts; referenceId?: WatchReferenceId | null }) {
   const group = useRef<THREE.Group>(null);
-  const design = useWatchDesign(parts.front, parts.back, parts.side, parts.strip);
+  const design = useWatchDesign(parts.front, parts.back, parts.side, parts.strip, referenceId);
   const chrono = design.kind === "chrono";
   const round = design.kind === "round" || chrono;
   const oval = design.kind === "oval";
@@ -41,6 +42,15 @@ export function AssembledWatch({ parts }: { parts: WatchParts }) {
   const square = !round && !oval;
   const squareH = Math.max(1.2, Math.min(1.85, CASE_W * Math.max(1, design.aspect)));
   const ceramicBand = ceramicCenter(design.centerColor, design.bandColor) && design.bracelet?.columns === 3;
+  const calvinKleinTwoTone =
+    design.kind === "round" &&
+    design.date &&
+    design.lugStyle === "integrated" &&
+    Boolean(design.bracelet && design.bracelet.columns === 3) &&
+    warmMetal(design.centerColor) &&
+    !warmMetal(design.bandColor) &&
+    !warmMetal(design.caseColor) &&
+    isBlueDial(design.dialColor);
   const photoBand = design.strapFrac > 0.5 && design.strapFrac < 0.9 ? CASE_R * 2 * design.strapFrac : 0;
   const bandWidth = photoBand || (square ? CASE_W * SQUARE_BAND.width : lugStyle === "integrated" ? join.bandWidth * (ceramicBand ? 1 : 1.2) : join.bandWidth);
   const outlineHalf = custom && design.outline ? outlineReach(design.outline) * (CASE_W / 2) : 0.74;
@@ -56,7 +66,8 @@ export function AssembledWatch({ parts }: { parts: WatchParts }) {
 
   useEffect(() => {
     const meshSquare = square && !design.bracelet && !design.leather;
-    if (!square || meshSquare) {
+    // Completed watches stay on the approved builder. Blender only keeps their rules for learning.
+    if (completedWatch(design) || !square || meshSquare) {
       setFixUrl(null);
       setFixReady(false);
       return;
@@ -101,7 +112,7 @@ export function AssembledWatch({ parts }: { parts: WatchParts }) {
         {custom ? (
           <SilhouetteCase design={design} />
         ) : round ? (
-          <RoundCase design={design} lugStyle={lugStyle} compactLugs={president || jubilee} meshBand={!design.bracelet && !design.leather} bandWidth={chrono && design.leather ? join.bandWidth : bandWidth} shortLugs={chrono && Boolean(design.leather)} />
+          <RoundCase design={design} lugStyle={lugStyle} compactLugs={president || jubilee} meshBand={!design.bracelet && !design.leather} bandWidth={chrono && design.leather ? join.bandWidth : bandWidth} shortLugs={chrono && Boolean(design.leather)} calvinKlein={calvinKleinTwoTone} />
         ) : oval ? (
           <OvalCase design={design} />
         ) : (
@@ -150,6 +161,8 @@ export function AssembledWatch({ parts }: { parts: WatchParts }) {
               face={design.claspFace}
               pushers={design.claspPushers}
               leather={design.leather}
+              integratedTwoTone={calvinKleinTwoTone}
+              closureMetal={design.bandColor}
             />
           </>
         ) : (
@@ -173,11 +186,11 @@ export function AssembledWatch({ parts }: { parts: WatchParts }) {
   );
 }
 
-function useWatchDesign(front: string | null, back: string | null, side: string | null, strip: string | null) {
+function useWatchDesign(front: string | null, back: string | null, side: string | null, strip: string | null, referenceId: WatchReferenceId | null) {
   const [design, setDesign] = useState<WatchDesign>(emptyDesign);
   useEffect(() => {
     let cancel = false;
-    readWatchDesign(front, back, side, strip)
+    readWatchDesign(front, back, side, strip, referenceId)
       .then((next) => {
         if (!cancel) {
           console.info(
@@ -207,7 +220,7 @@ function useWatchDesign(front: string | null, back: string | null, side: string 
     return () => {
       cancel = true;
     };
-  }, [front, back, side, strip]);
+  }, [front, back, side, strip, referenceId]);
   return design;
 }
 
@@ -377,6 +390,7 @@ function RoundCase({
   meshBand = false,
   bandWidth,
   shortLugs = false,
+  calvinKlein = false,
 }: {
   design: WatchDesign;
   lugStyle?: LugStyle;
@@ -384,6 +398,7 @@ function RoundCase({
   meshBand?: boolean;
   bandWidth?: number;
   shortLugs?: boolean;
+  calvinKlein?: boolean;
 }) {
   const depth = design.depth;
   const polished = design.bezel === "smooth";
@@ -458,6 +473,7 @@ function RoundCase({
           envMapIntensity={0.45}
         />
       </mesh>
+      {calvinKlein ? <CalvinKleinBezelScrews z={lip + 0.035} /> : null}
       {casebackMap ? (
         <group position={[0, 0, CASE_SIDE.back + CASE_SIDE.casebackLift]}>
           <mesh>
@@ -480,7 +496,15 @@ function RoundCase({
           <meshStandardMaterial color={design.metal} metalness={0.78} roughness={0.22} envMapIntensity={0.28} side={THREE.DoubleSide} />
         </mesh>
       )}
-      <RoundLugs style={lugStyle ?? design.lugStyle} metal={design.metal} bandWidth={bandWidth ?? WATCH_JOIN[design.kind].bandWidth} compact={compactLugs} reach={meshBand} short={shortLugs} />
+      <RoundLugs
+        style={lugStyle ?? design.lugStyle}
+        metal={design.metal}
+        bandWidth={bandWidth ?? WATCH_JOIN[design.kind].bandWidth}
+        compact={compactLugs}
+        reach={meshBand}
+        short={shortLugs}
+        ceramicBand={lugStyle === "integrated" && ceramicCenter(design.centerColor, design.bandColor) && design.bracelet?.columns === 3}
+      />
       {chrono ? (
         <ChronoSide color={design.crownColor} face={design.crownFace} />
       ) : (
@@ -495,6 +519,28 @@ function RoundCase({
           />
         </>
       )}
+    </group>
+  );
+}
+
+function CalvinKleinBezelScrews({ z }: { z: number }) {
+  const positions: [number, number][] = [
+    [-0.49, 0.56], [0.49, 0.56], [-0.49, -0.56], [0.49, -0.56],
+  ];
+  return (
+    <group>
+      {positions.map(([x, y], index) => (
+        <group key={index} position={[x, y, z]} rotation={[0, 0, (index % 2 ? 1 : -1) * 0.68]}>
+          <mesh>
+            <circleGeometry args={[0.021, 20]} />
+            <meshStandardMaterial color="#bfc3c8" metalness={0.88} roughness={0.25} side={THREE.DoubleSide} />
+          </mesh>
+          <mesh position={[0, 0, 0.005]}>
+            <boxGeometry args={[0.025, 0.003, 0.002]} />
+            <meshStandardMaterial color="#62666b" metalness={0.5} roughness={0.45} />
+          </mesh>
+        </group>
+      ))}
     </group>
   );
 }
@@ -626,6 +672,28 @@ function slopedFlutedBezel(innerR: number, outerR: number) {
   return geometry;
 }
 
+/** The fed watches. Blender stores their fit and does not build them again. */
+function completedWatch(design: WatchDesign) {
+  const cols = design.bracelet?.columns ?? 0;
+  const leather = Boolean(design.leather);
+  const band = design.bandColor;
+  const center = design.centerColor;
+  const shell = design.caseColor;
+  const blueMesh = tintedMetal(band) || tintedMetal(shell);
+  if (design.kind === "oval" && !leather) return true;
+  if (design.kind === "chrono" && leather) return true;
+  if (design.kind === "square" && !design.bracelet && warmMetal(shell)) return true;
+  if (design.kind === "round" && !design.bracelet && !leather && design.bezel === "fluted" && blueMesh) return true;
+  if (design.kind === "round" && !design.bracelet && !leather && warmMetal(band)) return true;
+  if (design.kind === "round" && design.bezel === "fluted" && cols === 3 && design.lugStyle === "tapered" && !warmMetal(band)) return true;
+  if (design.kind === "round" && cols === 5 && Boolean(design.bracelet?.rails)) return true;
+  if (design.kind === "round" && design.bezel === "fluted" && cols === 3 && warmMetal(band) && warmMetal(shell)) return true;
+  if (ceramicCenter(center, band) && cols === 3) return true;
+  if (design.kind === "round" && design.lugStyle === "integrated" && cols === 3 && warmMetal(center) && !warmMetal(band) && !warmMetal(shell)) return true;
+  if (design.kind === "round" && cols === 5 && !design.bracelet?.rails && design.lugStyle === "tapered") return true;
+  return false;
+}
+
 function ceramicCenter(center: string, metal: string) {
   const dark = Number.parseInt(center.slice(1), 16);
   const light = Number.parseInt(metal.slice(1), 16);
@@ -645,6 +713,15 @@ function warmMetal(color: string) {
   const green = (value >> 8) & 255;
   const blue = value & 255;
   return red > blue + 24 && red > 140 && green > blue + 8;
+}
+
+function isBlueDial(color: string) {
+  const value = Number.parseInt(color.replace("#", ""), 16);
+  if (!Number.isFinite(value)) return false;
+  const red = (value >> 16) & 255;
+  const green = (value >> 8) & 255;
+  const blue = value & 255;
+  return blue > red * 1.22 && blue > green * 1.08;
 }
 
 function shiftHex(color: string, amount: number) {
@@ -900,6 +977,7 @@ function RoundLugs({
   compact = false,
   reach = false,
   short = false,
+  ceramicBand = false,
 }: {
   style: LugStyle;
   metal: string;
@@ -907,6 +985,7 @@ function RoundLugs({
   compact?: boolean;
   reach?: boolean;
   short?: boolean;
+  ceramicBand?: boolean;
 }) {
   const half = bandWidth / 2;
   const taperedGeo = useMemo(() => {
@@ -981,7 +1060,30 @@ function RoundLugs({
       </group>
     );
   }
-  if (style === "integrated") return null;
+  if (style === "integrated") {
+    if (!ceramicBand) return null;
+    const lugW = 0.036;
+    const xOff = half + lugW * 0.42;
+    return (
+      <group>
+        {[1, -1].map((dir) => (
+          <group key={dir}>
+            {[-1, 1].map((side) => (
+              <RoundedBox
+                key={`${dir}-${side}`}
+                args={[lugW, 0.18, 0.064]}
+                radius={0.008}
+                smoothness={2}
+                position={[side * xOff, dir * 0.7, -0.064]}
+              >
+                <Polished color={metal} />
+              </RoundedBox>
+            ))}
+          </group>
+        ))}
+      </group>
+    );
+  }
   if (style === "hooded") {
     const hoodH = reach ? 0.04 : 0.08;
     const hoodY = reach ? 0.57 : 0.718;
@@ -2578,6 +2680,35 @@ function ClaspShape({
   );
 }
 
+/** Low profile three-row folding link that matches the CK gold center link. */
+function CalvinKleinClosure({ width, metal, gold }: { width: number; metal: string; gold: string }) {
+  const centerWidth = width * 0.36;
+  const railWidth = (width - centerWidth - width * 0.04) / 2;
+  const railX = centerWidth / 2 + width * 0.02 + railWidth / 2;
+  const length = 0.34;
+  return (
+    <group>
+      <RoundedBox args={[centerWidth, length, 0.024]} radius={0.012} smoothness={3}>
+        <meshStandardMaterial color={gold} metalness={0.82} roughness={0.2} envMapIntensity={0.4} />
+      </RoundedBox>
+      {[-1, 1].map((side) => (
+        <RoundedBox key={side} args={[railWidth, length * 0.92, 0.02]} radius={0.008} smoothness={2} position={[side * railX, 0, -0.002]}>
+          <meshStandardMaterial color={metal} metalness={0.88} roughness={0.22} envMapIntensity={0.42} />
+        </RoundedBox>
+      ))}
+      {[-1, 1].map((end) => (
+        <mesh key={end} position={[0, end * (length * 0.36), 0.014]}>
+          <boxGeometry args={[width * 0.94, 0.008, 0.003]} />
+          <meshStandardMaterial color="#6d6250" metalness={0.6} roughness={0.38} />
+        </mesh>
+      ))}
+      <RoundedBox args={[centerWidth * 0.56, length * 0.16, 0.006]} radius={0.003} smoothness={2} position={[0, 0, 0.016]}>
+        <meshStandardMaterial color={gold} metalness={0.72} roughness={0.28} envMapIntensity={0.35} />
+      </RoundedBox>
+    </group>
+  );
+}
+
 function StrapJoin({
   metal,
   width,
@@ -2589,6 +2720,8 @@ function StrapJoin({
   pushers = false,
   leather = null,
   innerLeather = null,
+  integratedTwoTone = false,
+  closureMetal = metal,
 }: {
   metal: string;
   width: number;
@@ -2600,6 +2733,8 @@ function StrapJoin({
   pushers?: boolean;
   leather?: string | null;
   innerLeather?: string | null;
+  integratedTwoTone?: boolean;
+  closureMetal?: string;
 }) {
   // Orient local +Z outward (-Z in watch space) and local +Y upright (+Y) with +1 determinant.
   const outwardTurn = useMemo(
@@ -2632,7 +2767,11 @@ function StrapJoin({
         : new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(xAxis, along, zAxis));
     return (
       <group position={[center.x, center.y, center.z]} quaternion={turn}>
-        <ClaspShape kind={kind} width={width} metal={metal} face={face} pushers={pushers} leather={leather} innerLeather={innerLeather} opening={from.distanceTo(to)} />
+        {integratedTwoTone ? (
+          <CalvinKleinClosure width={width} metal={closureMetal} gold={metal} />
+        ) : (
+          <ClaspShape kind={kind} width={width} metal={metal} face={face} pushers={pushers} leather={leather} innerLeather={innerLeather} opening={from.distanceTo(to)} />
+        )}
       </group>
     );
   }
@@ -2705,11 +2844,12 @@ function LinkBracelet({
 }) {
   const ceramic = ceramicCenter(center, metal);
   const twoTone = !ceramic && warmMetal(center) && !warmMetal(metal);
+  const fitted = lugStyle === "integrated" && build.columns === 3 && !ceramic && !twoTone && !warmMetal(center) && !warmMetal(metal);
   const flushJoin = lugStyle === "tapered" && !flatCase;
   const endOuter = flushJoin ? (build.columns === 5 ? BAND_MEET.y : 0.72) : 0;
   const links = useMemo(
-    () => buildLinkChain(dir, mouth, width, build, clasp, hasClaspFace, ceramic, twoTone, endOuter, hugCase, lugStyle === "integrated", flatCase),
-    [dir, mouth.rx, mouth.ry, width, build, clasp, hasClaspFace, ceramic, twoTone, endOuter, hugCase, lugStyle, flatCase],
+    () => buildLinkChain(dir, mouth, width, build, clasp, hasClaspFace, ceramic, twoTone, endOuter, hugCase, lugStyle === "integrated", flatCase, fitted),
+    [dir, mouth.rx, mouth.ry, width, build, clasp, hasClaspFace, ceramic, twoTone, endOuter, hugCase, lugStyle, flatCase, fitted],
   );
   return (
     <group>
@@ -2724,7 +2864,23 @@ function LinkBracelet({
           ceramic={ceramic}
         />
       ) : null}
+      {ceramic && links.length >= 3 ? (
+        <CeramicEndBridge
+          dir={dir}
+          width={width}
+          metal={metal}
+        />
+      ) : null}
+      {fitted && links.length >= 6 ? (
+        <FittedJoint
+          metal={metal}
+          next={links[3]}
+          thick={links[0].thick}
+          parts={links.slice(0, 3).map((link) => ({ offset: link.offset, across: link.across }))}
+        />
+      ) : null}
       {links.map((link, index) => {
+        if (fitted && index < 3) return null;
         const isCenter = Math.abs(link.offset) < 0.001;
         const president = build.columns === 3 && !ceramic && !twoTone;
         const jubilee = build.columns === 5 && !twoTone;
@@ -2732,8 +2888,45 @@ function LinkBracelet({
         const pill = twoTone && build.columns === 3;
         const brushedOuter = president && center.toLowerCase() !== metal.toLowerCase();
         const satin = president ? !isCenter && brushedOuter : jubilee ? Math.abs(link.offset) > width * 0.22 : false;
-        const tone = president ? metal : link.brushed ? center : metal;
+        const tone = fitted ? metal : president ? metal : link.brushed ? center : metal;
         const domed = false;
+        if (ceramic && isCenter) {
+          const barH = Math.max(0.028, link.along * 0.11);
+          const gapH = Math.max(0.008, link.along * 0.024);
+          const tileH = Math.max(0.08, link.along - barH * 2 - gapH * 2);
+          const barY = (link.along - barH) / 2;
+          return (
+            <group
+              key={index}
+              position={[link.x, link.y, link.z]}
+              quaternion={new THREE.Quaternion(link.qx, link.qy, link.qz, link.qw)}
+            >
+              <RoundedBox
+                args={[link.across, tileH, link.thick + 0.006]}
+                radius={0.008}
+                smoothness={3}
+                position={[0, 0, 0]}
+              >
+                <meshStandardMaterial
+                  color={center}
+                  metalness={0.14}
+                  roughness={0.1}
+                  envMapIntensity={0.55}
+                />
+              </RoundedBox>
+              <RoundedBox args={[width * 0.996, barH, link.thick]} radius={0.004} smoothness={2} position={[0, barY, 0]}>
+                <meshStandardMaterial color={metal} metalness={0.94} roughness={0.06} envMapIntensity={0.7} />
+              </RoundedBox>
+              <RoundedBox args={[width * 0.996, barH, link.thick]} radius={0.004} smoothness={2} position={[0, -barY, 0]}>
+                <meshStandardMaterial color={metal} metalness={0.94} roughness={0.06} envMapIntensity={0.7} />
+              </RoundedBox>
+              <mesh position={[0, 0, 0]}>
+                <boxGeometry args={[width * 0.95, link.along * 0.92, link.thick * 0.45]} />
+                <meshStandardMaterial color="#2a2c30" metalness={0.7} roughness={0.35} />
+              </mesh>
+            </group>
+          );
+        }
         return (
           <group
             key={index}
@@ -2756,6 +2949,225 @@ function LinkBracelet({
           </group>
         );
       })}
+    </group>
+  );
+}
+
+function fittedJointGeometry(innerPts: THREE.Vector3[], outerPts: THREE.Vector3[]) {
+  const steps = innerPts.length - 1;
+  const lift = new THREE.Vector3(0, 0, 0.028);
+  const positions: number[] = [];
+  const push = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => {
+    positions.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+  };
+  const front = (point: THREE.Vector3) => point.clone().add(lift);
+  for (let i = 0; i < steps; i++) {
+    const a = innerPts[i];
+    const b = outerPts[i];
+    const c = outerPts[i + 1];
+    const d = innerPts[i + 1];
+    const af = front(a);
+    const bf = front(b);
+    const cf = front(c);
+    const df = front(d);
+    push(af, df, cf);
+    push(af, cf, bf);
+    push(a, b, c);
+    push(a, c, d);
+    push(bf, b, c);
+    push(bf, c, cf);
+    push(af, df, d);
+    push(af, d, a);
+  }
+  const a0 = innerPts[0];
+  const b0 = outerPts[0];
+  push(front(a0), a0, b0);
+  push(front(a0), b0, front(b0));
+  const dn = innerPts[steps];
+  const cn = outerPts[steps];
+  push(front(dn), front(cn), cn);
+  push(front(dn), cn, dn);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function FittedJoint({
+  metal,
+  next,
+  thick,
+  parts,
+}: {
+  metal: string;
+  next: { x: number; y: number; z: number; qx: number; qy: number; qz: number; qw: number; along: number };
+  thick: number;
+  parts: { offset: number; across: number }[];
+}) {
+  const geos = useMemo(() => {
+    const turn = new THREE.Quaternion(next.qx, next.qy, next.qz, next.qw);
+    const tangent = new THREE.Vector3(0, 1, 0).applyQuaternion(turn);
+    const side = new THREE.Vector3(1, 0, 0).applyQuaternion(turn);
+    const center = new THREE.Vector3(next.x, next.y, next.z);
+    const seam = center.clone().addScaledVector(tangent, -(next.along / 2 - 0.04));
+    const ySign = center.y >= 0 ? 1 : -1;
+    const rim = CASE_R - 0.02;
+    const yAt = (x: number) => ySign * Math.sqrt(Math.max(0.05, rim * rim - x * x));
+    const flare = 0.06;
+    const steps = 8;
+    return parts.map((part) => {
+      const half = part.across / 2;
+      const x0 = part.offset - half;
+      const x1 = part.offset + half;
+      let i0 = x0;
+      let i1 = x1;
+      if (part.offset < -0.02) i0 -= flare;
+      else if (part.offset > 0.02) i1 += flare;
+      const inner: THREE.Vector3[] = [];
+      const outer: THREE.Vector3[] = [];
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const ix = i0 + (i1 - i0) * t;
+        const ox = x0 + (x1 - x0) * t;
+        const edge = new THREE.Vector3().addScaledVector(side, ix);
+        inner.push(new THREE.Vector3(edge.x, yAt(edge.x), 0.032));
+        outer.push(seam.clone().addScaledVector(side, ox));
+      }
+      return fittedJointGeometry(inner, outer);
+    });
+  }, [next, thick, parts]);
+  useEffect(() => () => geos.forEach((geo) => geo.dispose()), [geos]);
+  return (
+    <group>
+      {geos.map((geo, index) => (
+        <mesh key={index} geometry={geo}>
+          <meshStandardMaterial color={metal} metalness={0.78} roughness={0.32} envMapIntensity={0.2} side={THREE.DoubleSide} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function ceramicEndBridgeGeometry(halfW: number, outerY: number, caseR: number, tuck: number, z0: number) {
+  const rim = caseR - tuck;
+  const yAt = (x: number) => Math.sqrt(Math.max(0.04, rim * rim - x * x));
+  const steps = 16;
+  const shape = new THREE.Shape();
+  shape.moveTo(-halfW, outerY);
+  shape.lineTo(halfW, outerY);
+  for (let i = 0; i <= steps; i++) {
+    const x = halfW - (halfW * 2 * i) / steps;
+    shape.lineTo(x, yAt(x));
+  }
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.056, bevelEnabled: false });
+  geo.translate(0, 0, z0);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function CeramicEndBridge({
+  dir,
+  width,
+  metal,
+}: {
+  dir: 1 | -1;
+  width: number;
+  metal: string;
+}) {
+  const geo = useMemo(
+    () => ceramicEndBridgeGeometry(width * 0.504, CASE_R + 0.025, CASE_R, 0.025, -0.088),
+    [width],
+  );
+  useEffect(() => () => geo.dispose(), [geo]);
+  return (
+    <group rotation={[0, 0, dir === 1 ? 0 : Math.PI]}>
+      <mesh geometry={geo} renderOrder={1}>
+        <meshStandardMaterial
+          color={metal}
+          metalness={0.94}
+          roughness={0.06}
+          envMapIntensity={0.7}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+    </group>
+  );
+}
+
+function ceramicMeetGeometry(x0: number, x1: number, height: number, caseR: number, tuck: number, z0: number) {
+  const rim = caseR - tuck;
+  const yAt = (x: number) => Math.sqrt(Math.max(0.04, rim * rim - x * x));
+  height += caseR - 0.02 - rim;
+  const steps = 12;
+  const shape = new THREE.Shape();
+  shape.moveTo(x0, yAt(x0) + height);
+  for (let i = 1; i <= steps; i++) {
+    const x = x0 + ((x1 - x0) * i) / steps;
+    shape.lineTo(x, yAt(x) + height);
+  }
+  for (let i = 0; i <= steps; i++) {
+    const x = x1 + ((x0 - x1) * i) / steps;
+    shape.lineTo(x, yAt(x));
+  }
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.05, bevelEnabled: false });
+  geo.translate(0, 0, z0);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function CeramicMeet({
+  dir,
+  width,
+  metal,
+  center,
+  centerFrac,
+  along,
+  even = false,
+}: {
+  dir: 1 | -1;
+  width: number;
+  metal: string;
+  center: string;
+  centerFrac: number;
+  along: number;
+  even?: boolean;
+}) {
+  const parts = useMemo(() => {
+    const gap = width * 0.012;
+    let centerW = width * centerFrac;
+    let outerW = (width - centerW - gap * 2) / 2;
+    if (outerW < width * 0.1) {
+      outerW = width * 0.12;
+      centerW = width - outerW * 2 - gap * 2;
+    }
+    const step = centerW / 2 + outerW / 2 + gap;
+    const spans: [number, number, string, boolean][] = [
+      [-step - outerW / 2, -step + outerW / 2, metal, false],
+      [-centerW / 2, centerW / 2, center, true],
+      [step - outerW / 2, step + outerW / 2, metal, false],
+    ];
+    return spans.map(([x0, x1, color, ceramic]) => ({
+      geo: ceramicMeetGeometry(x0, x1, along + (even ? 0.04 : 0), CASE_R, even ? 0.045 : ceramic ? 0.07 : 0.02, even ? 0.0 : ceramic ? 0.03 : -0.004),
+      color: even ? metal : color,
+      ceramic,
+    }));
+  }, [width, centerFrac, along, metal, center, even]);
+  useEffect(() => () => parts.forEach((part) => part.geo.dispose()), [parts]);
+  return (
+    <group rotation={[0, 0, dir === 1 ? 0 : Math.PI]}>
+      {parts.map((part, index) => (
+        <mesh key={index} geometry={part.geo} renderOrder={part.ceramic ? 2 : 1}>
+          <meshStandardMaterial
+            color={part.color}
+            metalness={part.ceramic ? 0.18 : 0.94}
+            roughness={part.ceramic ? 0.14 : 0.06}
+            envMapIntensity={part.ceramic ? 0.42 : 0.7}
+            side={THREE.DoubleSide}
+          />
+        </mesh>
+      ))}
     </group>
   );
 }
@@ -2890,6 +3302,7 @@ function buildLinkChain(
   hugCase = false,
   integrated = false,
   flatCase = false,
+  fitted = false,
 ) {
   let ovalTuck = 0;
   if (hugCase) {
@@ -2930,11 +3343,15 @@ function buildLinkChain(
     : toneRails
       ? Math.max(TONE_ROW.along, Math.min(0.34, width * (build.pitch ?? 0.4)))
       : toneThree
-        ? Math.min(0.26, Math.max(0.2, width * 0.32))
-        : build.pitch
-          ? Math.min(ceramic && build.columns === 3 ? 0.42 : build.columns === 3 && !ceramic ? 0.2 : 0.16, Math.max(build.columns === 3 && !ceramic ? 0.15 : ceramic ? width * 0.44 : 0.03, width * build.pitch * 0.86))
-          : fallback;
-  let thick = toneRails ? 0.02 : build.columns === 5 ? 0.046 : build.columns === 3 ? (ceramic ? 0.028 : twoTone ? 0.018 : 0.036) : 0.026;
+        ? integrated && (build.pitch ?? 1) <= 0.22
+          ? 0.18
+          : Math.min(0.26, Math.max(0.2, width * 0.32))
+        : ceramic && build.columns === 3
+          ? Math.min(0.38, Math.max(0.28, width * 0.46))
+          : build.pitch
+            ? Math.min(fitted ? 0.28 : build.columns === 3 && !ceramic ? 0.2 : 0.16, Math.max(fitted ? 0.22 : build.columns === 3 && !ceramic ? 0.15 : 0.03, width * build.pitch * 0.86))
+            : fallback;
+  let thick = toneRails ? 0.02 : build.columns === 5 ? 0.046 : build.columns === 3 ? (ceramic ? 0.038 : twoTone ? 0.018 : 0.036) : 0.026;
   if (flatCase) {
     along = SQUARE_BAND.along;
     thick = SQUARE_BAND.thick;
@@ -2975,15 +3392,24 @@ function buildLinkChain(
       ? along * 1.2
       : toneRails
         ? along * 1.06
-        : along * (toneRails ? 1.02 : twoTone && build.columns === 3 ? 1.045 : build.columns === 3 && !ceramic ? 1.04 : ceramic ? 1.1 : build.pitch && build.pitch > 0.12 ? 1.02 : 1.0);
-  const startY = endOuter > 0 ? endOuter : hugCase ? 0 : mouth.ry * (ceramic ? 0.9 : twoTone && build.columns === 5 ? 0.9 : twoTone && build.columns === 3 ? 1.0 : 1.08);
+        : along * (ceramic ? 1.035 : fitted ? 0.97 : toneRails ? 1.02 : twoTone && build.columns === 3 ? (integrated && (build.pitch ?? 1) <= 0.22 ? 0.98 : 1.045) : build.columns === 3 && !ceramic ? 1.04 : build.pitch && build.pitch > 0.12 ? 1.02 : 1.0);
+  const startY = endOuter > 0 ? endOuter : hugCase ? 0 : ceramic ? CASE_R + along * 0.9 : mouth.ry * (twoTone && build.columns === 5 ? 0.9 : twoTone && build.columns === 3 ? 1.0 : 1.08);
   let outerAt = flatCase ? along * 0.5 : 0;
   const length = curve.getLength();
   if (!flatCase) {
-    for (let step = 0; step <= 60; step++) {
-      const distance = (length * step) / 60;
-      const point = curve.getPointAt(Math.min(0.98, Math.max(0.001, distance / length)));
-      if (Math.abs(point.y) >= startY) {
+    const steps = ceramic ? 240 : 60;
+    for (let step = 0; step <= steps; step++) {
+      const distance = (length * step) / steps;
+      const t = Math.min(0.98, Math.max(0.001, distance / length));
+      const point = curve.getPointAt(t);
+      if (ceramic) {
+        const tangent = curve.getTangentAt(t).normalize();
+        const innerY = Math.abs(point.y - tangent.y * (along * 0.5));
+        if (innerY >= startY) {
+          outerAt = distance;
+          break;
+        }
+      } else if (Math.abs(point.y) >= startY) {
         outerAt = distance;
         break;
       }
@@ -3020,10 +3446,13 @@ function buildLinkChain(
         push(outerAt, outerCol, along, outerAtX, false);
       }
     } else if (build.columns === 3) {
-      const gap = width * (ceramic ? 0.012 : twoTone ? 0.008 : 0.01);
-      let center = width * (twoTone ? Math.max(build.centerFrac, 0.38) : build.centerFrac);
+      const gap = width * (ceramic ? 0.014 : twoTone ? 0.008 : 0.01);
+      let center = ceramic ? width * 0.72 : width * (twoTone ? Math.max(build.centerFrac, 0.38) : build.centerFrac);
       let outer = (width - center - gap * 2) / 2;
-      if (outer < width * 0.1) {
+      if (ceramic) {
+        outer = width * 0.125;
+        center = width - outer * 2 - gap * 2;
+      } else if (outer < width * 0.1) {
         outer = width * 0.12;
         center = width - outer * 2 - gap * 2;
       }
@@ -3036,6 +3465,35 @@ function buildLinkChain(
     }
     outerAt += pitch;
     index += 1;
+  }
+  if (ceramic && build.columns === 3 && !flatCase && links.length >= 3) {
+    const gap = width * 0.014;
+    const outer = width * 0.125;
+    const center = width - outer * 2 - gap * 2;
+    const step = center / 2 + outer / 2 + gap;
+    const first = links[0];
+    const q1 = new THREE.Quaternion(first.qx, first.qy, first.qz, first.qw);
+    const t1 = new THREE.Vector3(0, 1, 0).applyQuaternion(q1).normalize();
+    const b1 = new THREE.Vector3(first.x, first.y, first.z).addScaledVector(t1, -(first.along * 0.5 + along * 0.032));
+    const b0 = new THREE.Vector3(0, dir * (CASE_R - 0.014), -0.044);
+    const v = b1.clone().sub(b0);
+    const span = Math.max(along * 0.7, v.length());
+    const tangent0 = v.normalize();
+    const side0 = new THREE.Vector3(1, 0, 0).addScaledVector(tangent0, -tangent0.x);
+    if (side0.lengthSq() < 1e-6) side0.set(1, 0, 0);
+    side0.normalize();
+    const normal0 = new THREE.Vector3().crossVectors(side0, tangent0).normalize();
+    if (normal0.z < 0) {
+      normal0.negate();
+      side0.negate();
+    }
+    const turn0 = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(side0, tangent0, normal0));
+    const mid0 = b0.clone().add(b1).multiplyScalar(0.5);
+    links.unshift(
+      { x: mid0.x, y: mid0.y, z: mid0.z, qx: turn0.x, qy: turn0.y, qz: turn0.z, qw: turn0.w, across: outer, along: span, thick, offset: -step, brushed: false },
+      { x: mid0.x, y: mid0.y, z: mid0.z, qx: turn0.x, qy: turn0.y, qz: turn0.z, qw: turn0.w, across: center, along: span, thick, offset: 0, brushed: true },
+      { x: mid0.x, y: mid0.y, z: mid0.z, qx: turn0.x, qy: turn0.y, qz: turn0.z, qw: turn0.w, across: outer, along: span, thick, offset: step, brushed: false },
+    );
   }
   if (hugCase && links.length > 0) {
     const cols = Math.min(links.length, build.columns === 5 ? 5 : build.columns === 3 ? 3 : 1);
@@ -3093,7 +3551,7 @@ function buildLinkChain(
     }
   }
   // Integrated bracelet: the end link is the lug. Seat it on the case rim and flare it to the chord in the photo.
-  if (integrated && build.columns === 3 && links.length >= 3) {
+  if (integrated && !ceramic && !fitted && build.columns === 3 && links.length >= 3) {
     const caseR = 0.745;
     const along = 0.18;
     for (let i = 0; i < 3; i++) {
@@ -3117,8 +3575,16 @@ function buildLinkChain(
       }
     }
   }
-  // Integrated and ceramic end links are the lugs. They lie on the case face, with the rim covering the inner edge.
-  if ((integrated || ceramic) && build.columns === 3 && !flatCase && links.length >= 3) {
+  // Integrated and fitted end links (non-ceramic) are the lugs. They lie on the case face, with the rim covering the inner edge.
+  if (fitted && links.length >= 3) {
+    const caseR = 0.745;
+    const sign = dir;
+    const inner = Math.abs(links[0].y) - links[0].along / 2;
+    const pull = inner - (caseR - 0.08);
+    if (pull > 0) {
+      for (const link of links) link.y -= sign * pull;
+    }
+  } else if (integrated && !ceramic && build.columns === 3 && !flatCase && links.length >= 3) {
     const caseR = 0.745;
     const along = links[0].along;
     const sign = dir;
@@ -3134,16 +3600,7 @@ function buildLinkChain(
       link.y = sign * (caseR - 0.08 + along / 2);
       link.z = 0.02;
     }
-    if (ceramic && links.length >= 6) {
-      const outer = Math.abs(links[0].y) + links[0].along / 2;
-      const gap = links[0].along * 0.08;
-      const inner2 = Math.abs(links[3].y) - links[3].along / 2;
-      const shift = inner2 - (outer + gap);
-      if (shift > 0.01) {
-        for (let i = 3; i < links.length; i++) links[i].y -= sign * shift;
-      }
-    }
-  } else if (build.columns === 3 && !flatCase && links.length >= 3) {
+  } else if (!ceramic && build.columns === 3 && !flatCase && links.length >= 3) {
     const caseR = 0.745;
     for (let i = 0; i < 3; i++) {
       const link = links[i];

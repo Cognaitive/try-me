@@ -9,9 +9,11 @@ function png(canvas: HTMLCanvasElement | null) {
   }
 }
 
-export function specFromDesign(design: WatchDesign, full = false) {
+export function specFromDesign(design: WatchDesign, full = false, trained = false) {
   return {
     kind: design.kind,
+    bezel: design.bezel,
+    lugStyle: design.lugStyle,
     aspect: design.aspect,
     depth: design.depth,
     metal: design.metal,
@@ -35,14 +37,15 @@ export function specFromDesign(design: WatchDesign, full = false) {
     claspImage: png(design.claspFace),
     accent: design.accent,
     full,
+    trained,
   };
 }
 
-export async function requestBlenderWatch(design: WatchDesign, full = false): Promise<string | null> {
+export async function requestBlenderWatch(design: WatchDesign, full = false, trained = false): Promise<string | null> {
   const res = await fetch("/api/blender-watch", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(specFromDesign(design, full)),
+    body: JSON.stringify(specFromDesign(design, full, trained)),
   });
   if (!res.ok) return null;
   const body = (await res.json()) as { url?: string };
