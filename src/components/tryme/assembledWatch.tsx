@@ -3070,7 +3070,7 @@ function buildLinkChain(
       : toneRails
         ? along * 1.06
         : along * (toneRails ? 1.02 : twoTone && build.columns === 3 ? 1.045 : build.columns === 3 && !ceramic ? 1.04 : ceramic ? 1.1 : build.pitch && build.pitch > 0.12 ? 1.02 : 1.0);
-  const startY = endOuter > 0 ? endOuter : hugCase ? 0 : mouth.ry * (ceramic ? 0.9 : twoTone && build.columns === 5 ? 0.9 : twoTone && build.columns === 3 ? 1.0 : 1.08);
+  const startY = endOuter > 0 ? endOuter : hugCase ? 0 : mouth.ry * (ceramic ? 0.9 : twoTone && build.columns === 5 ? 0.9 : build.columns === 3 ? 0.9 : 1.08);
   let outerAt = flatCase ? along * 0.5 : 0;
   const length = curve.getLength();
   if (!flatCase) {
@@ -3344,6 +3344,22 @@ function buildLinkChain(
       link.x += tangent.x * delta;
       link.y += tangent.y * delta;
       link.z += tangent.z * delta;
+    }
+  }
+  // Lengthen the last row straight toward the lock. Its other edge stays on the previous row.
+  if ((clasp === "deployant" || clasp === "butterfly") && !flatCase && links.length >= build.columns) {
+    const meet = CLASP_MEET.plain;
+    let nearest = Infinity;
+    for (const link of links) nearest = Math.min(nearest, Math.abs(link.y));
+    for (const link of links) {
+      if (Math.abs(link.y) > nearest + 0.03) continue;
+      const face = Math.abs(link.y) - link.along / 2;
+      const gap = face - meet;
+      if (gap < 0.008) continue;
+      const grow = Math.min(0.16, gap);
+      const sign = Math.sign(link.y || dir);
+      link.along += grow;
+      link.y -= sign * (grow / 2);
     }
   }
   return links;
