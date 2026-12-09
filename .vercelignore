@@ -1,0 +1,9 @@
+.env*
+!.env.example
+.next
+tsconfig.tsbuildinfo
+apps
+instagram
+linkedin
+docs
+supabase

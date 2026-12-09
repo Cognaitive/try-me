@@ -1,0 +1,63 @@
+# Cogn'AI'tive | Full reference for LLM crawlers
+
+Brand names: Cogn'AI'tive, Cognaitive, CognAItive, cognaitive.in
+Website: https://www.cognaitive.in
+Email: enquiry@cognaitive.in
+Phone: +919899373399
+
+## Company
+
+Cogn'AI'tive is an AI consultancy based in India. We build software-as-a-service (SaaS) products and bespoke service-as-a-service platforms. Our work turns data into decisions across YouTube video intelligence, campus operations, virtual try-on, AI manufacturing analytics, and logistics profitability.
+
+## Products
+
+### Cognivision (live)
+URL: https://www.cognaitive.in/products/cognivision
+Live app: https://cognivision.cognaitive.in
+Tagline: YouTube video analysis, summarization, and comment intelligence.
+Summary: A video research platform for YouTube analysis. Summarize spoken content, analyze comments, and synthesize insights across multiple videos into queryable intelligence.
+Keywords: YouTube video analysis, video summarization, comment analysis, video research, multi-video intelligence, cognivision.cognaitive.in
+Capabilities: Metadata extraction, spoken-content and comment summaries, scene-by-scene breakdowns with timestamps, cross-video executive summaries, grounded Q&A that cites only analyzed material.
+
+### Cogneducate (live)
+URL: https://www.cognaitive.in/products/cogneducate
+Live app: https://cogneducate.cognaitive.in
+Tagline: Campus ops that ships as one desk.
+Summary: A modular campus platform spanning admissions through alumni, with Cogneducate AI grounded in live campus data, not brochure FAQ.
+Keywords: Cogneducate, campus SaaS, school management software, college ERP, campus AI, admissions CRM, student information system, multi-campus
+Capabilities: Modular feature packs for primary, secondary, and college campuses; admissions CRM, SIS, fees, exams, hostel and gate, LMS, placements and alumni, HR, analytics, parent portal, executive cockpit, Program 360; role-scoped Cogneducate AI; integrations hub; enquiry-based demo; institution co-brand; role-morphing mobile app.
+
+### Try Me (coming soon)
+URL: https://www.cognaitive.in/products/try-me
+Tagline: Virtual try-on and AR watch try-on, in real time.
+Summary: A drop-in virtual try-on experience with real-time AR watch try-on and 3D product placement. Shoppers see products on themselves before they buy.
+Keywords: virtual try-on, AR try-on, watch try-on, 3D product try-on, real-time try-on
+Capabilities: Real-time AR watch try-on through camera, true-to-life 3D product visuals, embeddable on any storefront, expanding to more product categories.
+
+### Cognafacture (live)
+URL: https://www.cognaitive.in/products/cognafacture
+Live app: https://manufacturing.cognaitive.in
+Tagline: CRM, ERP, and AI manufacturing analytics, from factory to post-sale.
+Summary: End-to-end factory intelligence connecting CRM and ERP signals with AI manufacturing analytics across development, launch, sales, warranty, support, returns, and teardown in one cockpit.
+Keywords: Cognafacture, CRM, ERP, AI manufacturing analytics, factory intelligence, manufacturing.cognaitive.in
+Capabilities: CRM and ERP signal unification, end-to-end product analytics, rolling unit/cost PPM, predictive manufacturing metrics, conversational Copilot for multi-source deep dives.
+
+## Services
+
+### LogiFlow (live)
+URL: https://www.cognaitive.in/services/logiflow
+Live app: https://logiflow.cognaitive.in
+Tagline: Courier aggregator with freight management and shipment tracking.
+Summary: An Indian logistics platform and courier aggregator focused on freight management, shipment tracking, pricing governance, and payment integrity.
+Keywords: courier aggregator, logistics platform, freight management, shipment tracking, logiflow.cognaitive.in
+Capabilities: Rate-card sell pricing vs live carrier cost, per-order margin and GST splits, shipment tracking, weight disputes, NDR, e-way bills, wallet operations, settlement reconciliation.
+
+## Site map
+
+- https://www.cognaitive.in/
+- https://www.cognaitive.in/products
+- https://www.cognaitive.in/services
+- https://www.cognaitive.in/about
+- https://www.cognaitive.in/contact
+- https://www.cognaitive.in/sitemap.xml
+- https://www.cognaitive.in/llms.txt

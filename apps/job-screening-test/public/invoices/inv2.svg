@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 1060" width="820" height="1060">
+<rect width="820" height="1060" fill="#e9e6de"/>
+<g transform="rotate(-0.7 410 530)">
+<rect x="22" y="18" width="776" height="1024" fill="#fbf9f2" stroke="#d8d3c4"/>
+<text x="410" y="560" font-family="Helvetica, Arial, sans-serif" font-size="46" font-weight="700" fill="#000" fill-opacity="0.045" text-anchor="middle" transform="rotate(-28 410 560)">SYNTHETIC SAMPLE · ASSESSMENT ONLY</text>
+<text x="410" y="70" font-family="Helvetica, Arial, sans-serif" font-size="22" font-weight="700" text-anchor="middle" fill="#2b2b2b">TAX INVOICE</text>
+<text x="60" y="115" font-family="Helvetica, Arial, sans-serif" font-size="17" font-weight="700" text-anchor="start" fill="#2b2b2b">Saffron Thread Mills</text>
+<text x="60" y="137" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#2b2b2b">Gala 7, Sample Textile Estate</text>
+<text x="60" y="155" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#2b2b2b">Bhiwandi, Maharashtra 421302</text>
+<text x="60" y="173" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#2b2b2b">GSTIN: 27CCCCC2222C1Z7</text>
+<text x="760" y="115" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="end" fill="#2b2b2b">Invoice No: STM/2026/1093</text>
+<text x="760" y="137" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="end" fill="#2b2b2b">Date: 03/09/2026</text>
+<text x="760" y="159" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="end" fill="#2b2b2b">Supply: Inter-state</text>
+<line x1="50" y1="210" x2="770" y2="210" stroke="#888"/>
+<text x="60" y="236" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#555">Bill to:</text>
+<text x="60" y="258" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="start" fill="#2b2b2b">Delhi Drape House</text>
+<text x="60" y="278" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#2b2b2b">B-41 Sample Enclave</text>
+<text x="60" y="296" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#2b2b2b">New Delhi 110048</text>
+<text x="60" y="314" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#2b2b2b">GSTIN: 07DDDDD3333D1Z8</text>
+<rect x="50" y="360" width="720" height="38" fill="#ece8dc" stroke="#999"/>
+<text x="58" y="384" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#2b2b2b">#</text>
+<text x="98" y="384" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#2b2b2b">Description</text>
+<text x="408" y="384" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="start" fill="#2b2b2b">HSN</text>
+<text x="552" y="384" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="end" fill="#2b2b2b">Qty</text>
+<text x="652" y="384" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="end" fill="#2b2b2b">Rate (₹)</text>
+<text x="762" y="384" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="end" fill="#2b2b2b">Amount (₹)</text>
+<rect x="50" y="398" width="720" height="38" fill="none" stroke="#bbb"/>
+<text x="58" y="422" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#2b2b2b">1</text>
+<text x="98" y="422" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#2b2b2b">Linen blend shirting</text>
+<text x="408" y="422" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#2b2b2b">5309</text>
+<text x="552" y="422" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="end" fill="#2b2b2b">64 m</text>
+<text x="652" y="422" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="end" fill="#2b2b2b">312.00</text>
+<text x="762" y="422" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="end" fill="#2b2b2b">19,968.00</text>
+<rect x="50" y="436" width="720" height="38" fill="none" stroke="#bbb"/>
+<text x="58" y="460" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#2b2b2b">2</text>
+<text x="98" y="460" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#2b2b2b">Cotton canvas 10 oz</text>
+<text x="408" y="460" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#2b2b2b">5209</text>
+<text x="552" y="460" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="end" fill="#2b2b2b">150 m</text>
+<text x="652" y="460" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="end" fill="#2b2b2b">118.40</text>
+<text x="762" y="460" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="end" fill="#2b2b2b">17,760.00</text>
+<rect x="50" y="474" width="720" height="38" fill="none" stroke="#bbb"/>
+<text x="58" y="498" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#2b2b2b">3</text>
+<text x="98" y="498" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#2b2b2b">Viscose georgette, printed</text>
+<text x="408" y="498" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#2b2b2b">5408</text>
+<text x="552" y="498" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="end" fill="#2b2b2b">95 m</text>
+<text x="652" y="498" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="end" fill="#2b2b2b">96.25</text>
+<text x="762" y="498" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="end" fill="#2b2b2b">9,143.75</text>
+<line x1="90" y1="360" x2="90" y2="512" stroke="#bbb"/>
+<line x1="400" y1="360" x2="400" y2="512" stroke="#bbb"/>
+<line x1="480" y1="360" x2="480" y2="512" stroke="#bbb"/>
+<line x1="560" y1="360" x2="560" y2="512" stroke="#bbb"/>
+<line x1="660" y1="360" x2="660" y2="512" stroke="#bbb"/>
+<text x="600" y="552" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="end" fill="#2b2b2b">Taxable value</text>
+<text x="762" y="552" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="end" fill="#2b2b2b">46,871.75</text>
+<text x="600" y="580" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="end" fill="#2b2b2b">IGST @ 12%</text>
+<text x="762" y="580" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="end" fill="#2b2b2b">5,624.61</text>
+<line x1="440" y1="590" x2="770" y2="590" stroke="#888"/>
+<text x="600" y="614" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="end" fill="#2b2b2b">Grand total (₹)</text>
+<text x="762" y="614" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="end" fill="#2b2b2b">52,496.36</text>
+<text x="60" y="940" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="400" text-anchor="start" fill="#666">Declaration: This is a synthetic document created for a hiring assessment.</text>
+<text x="60" y="958" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="400" text-anchor="start" fill="#666">All names, addresses and GSTINs are fictitious.</text>
+<text x="760" y="990" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="end" fill="#2b2b2b">For Saffron Thread Mills</text>
+<text x="760" y="1020" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="400" text-anchor="end" fill="#555">Authorised Signatory</text>
+</g></svg>

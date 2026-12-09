@@ -1,0 +1,58 @@
+# Non-agent backup after push to main (and on-demand). Admin passwords are optional.
+# See docs/testing-on-deploy.md for secrets to add.
+name: Post-deploy smoke
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: post-deploy-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  auth-and-unit:
+    name: Unit + auth smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Unit tests (includes site_is_admin migration guards)
+        run: npm test
+
+      - name: Auth / admin gate smoke (www + screening)
+        env:
+          SMOKE_SCREENING_URL: https://job-screening-test.cognaitive.in
+          # Live supabase definition check runs in the next step when token is present.
+          SKIP_DEFINITION_CHECK: "1"
+          # Optional GitHub Actions secrets (never commit values):
+          #   SMOKE_ADMIN_EMAIL, SMOKE_ADMIN_PASSWORD
+          #   SMOKE_NONADMIN_EMAIL, SMOKE_NONADMIN_PASSWORD
+          #   VERCEL_AUTOMATION_BYPASS_SECRET
+          SMOKE_ADMIN_EMAIL: ${{ secrets.SMOKE_ADMIN_EMAIL }}
+          SMOKE_ADMIN_PASSWORD: ${{ secrets.SMOKE_ADMIN_PASSWORD }}
+          SMOKE_NONADMIN_EMAIL: ${{ secrets.SMOKE_NONADMIN_EMAIL }}
+          SMOKE_NONADMIN_PASSWORD: ${{ secrets.SMOKE_NONADMIN_PASSWORD }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: npm run smoke:auth -- https://www.cognaitive.in
+
+      - name: Live site_is_admin definition check
+        if: ${{ secrets.SUPABASE_ACCESS_TOKEN != '' }}
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          npx supabase@2.20.12 db query --project-ref hrfecrushatspxxucwxb \
+            -f supabase/tests/site_is_admin_definition.sql

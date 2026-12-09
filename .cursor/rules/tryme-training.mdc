@@ -1,0 +1,49 @@
+---
+description: Train the Try Me watch one photo set at a time, in four phases.
+globs: src/components/tryme/**/*
+alwaysApply: false
+---
+
+# Try Me training phases
+
+One watch per pass. Do not retune a different watch in the same change.
+
+## Phases
+
+1. Extract. Lift the watch off the background. Keep the dial, the bracelet, and the clasp. Do not build 3D yet.
+2. Split. Fill a part sheet before editing the mesh: case, bezel, dial, crown, buttons, lugs, bracelet, clasp, caseback. Write what the photo shows for each part. Use `partSheet` in `watchPhases.ts`.
+3. Build. Change only the parts that do not match that sheet. Join the bracelet to the lugs and the clasp to the last links. Put the photo lettering on the lock.
+4. Check. Compare the 3D view to the photos. Each part has its own tester: `testCase`, `testBezel`, `testDial`, `testCrown`, `testButtons`, `testLugs`, `testBracelet`, `testClasp`, `testCaseback`. A tester looks only at its part. It checks two things: the design matches the photo, and the part is joined to the parts it touches. The part is approved only when both pass. A pass on one part does not approve another. `checkParts` runs all nine. Fix only the part whose tester did not approve it, then run that tester again. The engraved plate is on the outer face, the side visible on the wrist. A plate on the inner face is not approved.
+
+## Issues
+
+The user sends one watch's issues at a time. Fix that watch only. Put the same fault into the tester for that part, so a later watch fails the check instead of shipping the fault again. Do not patch one mesh by hand and leave the tester unchanged.
+
+## Photos
+
+Ask for the front, the side, and the back with the clasp readable. A strip photo is optional. Train from those, not from a single crop.
+
+## Do not
+
+- Guess a missing part from another watch.
+- Leave a clasp floating, blank, or unjoined when the photo shows a plate and writing.
+- Put the engraved plate on the inner face of the lock. The writing faces out.
+- Let the last links cover the lock. The writing stays clear of the bracelet.
+- Leave a gap between the last links and the lock. The links meet the plate edge.
+- Change crown, buttons, link count, or lug style for a watch that already matches its photos.
+- Give a watch its own side thickness. Every watch uses `CASE_SIDE`.
+- Paste a photo on the lock when the pictures do not show a lock. That lock is a plain plate in the strap colour. A black crop or a highlight is not a lock.
+- Invent a caseback when no back photo was added. The back stays plain metal. A back photo is the engraved disc only, inside the rim, and the writing reads the right way.
+- Draw a fluted bezel across the dial. The ridges are the outer rim only, and they are sharp teeth (`FLUTE`). A smooth ring fails the bezel check.
+- Join a five-link bracelet with a blank arc. The links themselves meet the case. The first row touches the lugs from the front and from the back. A gap between the case and the bracelet fails the check.
+- Wash the dial photo with the scene light. The face keeps the color from the photo.
+- Crush a pale gold mesh into orange. The band, case, and lock keep the champagne from the photo. Blue stays with the green (`GOLD_MESH`).
+- Draw a mesh band as a dark coarse crosshatch. It is a fine even weave (`MESH_WEAVE`). A coarse cloth fails the bracelet check.
+- Draw a steel and rose-gold bracelet as one gold bar down the middle. The photo is steel, rose gold, wide steel, rose gold, steel (`TONE_ROW`). The rose links sit between the steel links. Short gold bars fail the bracelet check.
+- Turn a one-colour Milanese mesh into links. A blue mesh and a pale gold mesh stay mesh. A fine weave is not five links, and a pale gold mesh is not an orange 3-link.
+- Crush a two-tone centre into orange. The centre links keep the gold from the photo. A measured link length above 0.28 stays that length.
+- Build a mesh lock as a winged deployant, a flat card, or a small label. It is a thick plate (`MESH_PLATE`). From the side you see that thickness and a hinge bar where the mesh enters. The writing covers the outer face, stays square to the plate, and reads the same way as the engraving. Turning the word on its side fails the check.
+
+## New photo
+
+The same readers and the nine part testers build the next image. Do not add a branch for a file name. A mesh photo becomes a fine weave in the photo's metal, with a flat lock whose writing covers the plate. A link photo keeps its link count, and a leather photo keeps the pin buckle.

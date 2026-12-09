@@ -1,0 +1,18 @@
+---
+description: Straight-line UI geometry, alignment, buttons, and no em dashes
+alwaysApply: true
+---
+
+# UI geometry (Cognaitive)
+
+## Hard rules
+- **No em dashes** (`—`) or en dashes (`–`) in user-facing copy. Use a hyphen (`-`), colon, or rephrase.
+- **Straight lines:** Prefer `rounded-none` (or at most `rounded-sm`) for panels, inputs, tables, and action buttons in product UI (`/hr`, `/portal`, `/admin`, `/login`, `/applications`). Avoid `rounded-full` pills for buttons and status badges.
+- **Alignment:** Table cells use consistent padding (`px-4 py-3`), `align-middle` for single-line rows, and left-align name + status in a vertical stack with the same left edge as the column header. Status badges sit under the name with `mt-1`, not indented differently per row.
+- **Buttons:** Rectangular (`rounded-none`), clear primary vs ghost border, icon + label with fixed gap. Icon-only controls are square hit targets (`p-2`), not circles.
+- **Marketing site** (home, products, etc.) may keep existing brand chrome; new product surfaces follow this rule.
+
+## Do not
+- Multi-line wrapping status chips that look taller on some rows (`whitespace-nowrap`).
+- Mixing `rounded-full` pills next to square form fields in the same table.
+- Placeholder copy that uses typographic dashes as empty values; use `-` or leave blank.

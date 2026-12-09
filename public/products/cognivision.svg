@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" fill="none" role="img" aria-label="Cognivision">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="640" y2="400" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#07122e"/>
+      <stop offset="1" stop-color="#0c1f4d"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="120" y1="80" x2="520" y2="300" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#132a63"/>
+      <stop offset="1" stop-color="#1a3a9e"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="400" rx="28" fill="url(#bg)"/>
+  <rect x="96" y="72" width="448" height="256" rx="20" fill="url(#screen)" stroke="#244fd0" stroke-opacity="0.55" stroke-width="2"/>
+  <circle cx="320" cy="200" r="46" fill="#244fd0" opacity="0.95"/>
+  <path d="M308 176v48l42-24-42-24z" fill="#fff"/>
+  <rect x="120" y="292" width="88" height="8" rx="4" fill="#4d7cff" opacity="0.9"/>
+  <rect x="220" y="292" width="56" height="8" rx="4" fill="#4d7cff" opacity="0.45"/>
+  <rect x="288" y="292" width="120" height="8" rx="4" fill="#4d7cff" opacity="0.3"/>
+  <g opacity="0.85">
+    <rect x="448" y="108" width="72" height="18" rx="9" fill="#244fd0"/>
+    <rect x="448" y="138" width="64" height="12" rx="6" fill="#fff" opacity="0.22"/>
+    <rect x="448" y="160" width="56" height="12" rx="6" fill="#fff" opacity="0.16"/>
+    <rect x="448" y="182" width="68" height="12" rx="6" fill="#fff" opacity="0.12"/>
+  </g>
+  <g fill="#4d7cff">
+    <rect x="148" y="118" width="8" height="8" rx="1"/>
+    <rect x="164" y="110" width="6" height="6" rx="1"/>
+    <rect x="158" y="102" width="5" height="5" rx="1"/>
+  </g>
+</svg>

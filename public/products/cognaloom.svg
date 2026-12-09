@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" fill="none" role="img" aria-label="Cognaloom">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="640" y2="400" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0b0a1c"/>
+      <stop offset="1" stop-color="#14123a"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="400" rx="28" fill="url(#bg)"/>
+  <!-- woven threads -->
+  <g stroke="#4d7cff" stroke-opacity="0.18" stroke-width="2">
+    <path d="M0 70h640M0 110h640M0 150h640M0 190h640M0 230h640M0 270h640M0 310h640M0 350h640"/>
+    <path d="M60 0v400M110 0v400M560 0v400M600 0v400" stroke="#b44dff" stroke-opacity="0.16"/>
+  </g>
+  <!-- tablet -->
+  <rect x="150" y="70" width="300" height="230" rx="20" fill="#0d1430" stroke="#244fd0" stroke-width="2"/>
+  <rect x="166" y="86" width="268" height="198" rx="10" fill="#0a1a2e"/>
+  <!-- bill vs extraction, side by side -->
+  <rect x="180" y="100" width="114" height="120" rx="8" fill="#ffffff" opacity="0.1"/>
+  <rect x="192" y="114" width="70" height="8" rx="3" fill="#ffffff" opacity="0.35"/>
+  <rect x="192" y="132" width="90" height="6" rx="3" fill="#ffffff" opacity="0.22"/>
+  <rect x="192" y="146" width="80" height="6" rx="3" fill="#ffffff" opacity="0.22"/>
+  <rect x="192" y="160" width="88" height="6" rx="3" fill="#ffffff" opacity="0.22"/>
+  <rect x="192" y="174" width="60" height="6" rx="3" fill="#ffffff" opacity="0.22"/>
+  <rect x="306" y="100" width="114" height="120" rx="8" fill="#244fd0" opacity="0.18" stroke="#4d7cff" stroke-opacity="0.5"/>
+  <g fill="#4d7cff">
+    <rect x="318" y="114" width="70" height="8" rx="3"/>
+    <rect x="318" y="132" width="90" height="6" rx="3" opacity="0.7"/>
+    <rect x="318" y="146" width="80" height="6" rx="3" opacity="0.7"/>
+    <rect x="318" y="160" width="88" height="6" rx="3" opacity="0.7"/>
+    <rect x="318" y="174" width="60" height="6" rx="3" opacity="0.7"/>
+  </g>
+  <path d="M398 196l7 7 13-14" stroke="#34d399" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- five-band ageing bar -->
+  <g>
+    <rect x="180" y="240" width="46" height="26" rx="6" fill="#34d399"/>
+    <rect x="230" y="240" width="46" height="26" rx="6" fill="#a3e635"/>
+    <rect x="280" y="240" width="46" height="26" rx="6" fill="#facc15"/>
+    <rect x="330" y="240" width="46" height="26" rx="6" fill="#fb923c"/>
+    <rect x="380" y="240" width="40" height="26" rx="6" fill="#f87171"/>
+  </g>
+  <!-- offline / sync badge -->
+  <circle cx="434" cy="70" r="16" fill="#244fd0"/>
+  <path d="M427 70a7 7 0 0 1 12-5M441 70a7 7 0 0 1-12 5" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+  <!-- barcode label -->
+  <g transform="rotate(-8 520 250)">
+    <rect x="464" y="196" width="120" height="96" rx="10" fill="#f1f5ff"/>
+    <g fill="#0b0a1c">
+      <rect x="478" y="212" width="3" height="44"/><rect x="484" y="212" width="2" height="44"/><rect x="489" y="212" width="5" height="44"/>
+      <rect x="497" y="212" width="2" height="44"/><rect x="502" y="212" width="4" height="44"/><rect x="509" y="212" width="2" height="44"/>
+      <rect x="514" y="212" width="6" height="44"/><rect x="523" y="212" width="2" height="44"/><rect x="528" y="212" width="3" height="44"/>
+      <rect x="534" y="212" width="5" height="44"/><rect x="542" y="212" width="2" height="44"/><rect x="547" y="212" width="4" height="44"/>
+      <rect x="554" y="212" width="2" height="44"/><rect x="559" y="212" width="3" height="44"/><rect x="565" y="212" width="5" height="44"/>
+    </g>
+    <rect x="478" y="264" width="64" height="7" rx="3" fill="#0b0a1c" opacity="0.5"/>
+    <rect x="478" y="276" width="40" height="6" rx="3" fill="#0b0a1c" opacity="0.3"/>
+  </g>
+  <g fill="#b44dff">
+    <rect x="96" y="96" width="8" height="8" rx="1"/>
+    <rect x="110" y="88" width="6" height="6" rx="1"/>
+    <rect x="104" y="80" width="5" height="5" rx="1"/>
+  </g>
+</svg>

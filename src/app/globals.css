@@ -1,0 +1,133 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #040d25;
+  --color-cyan: #244fd0;
+  --color-violet: #1a3a9e;
+  --color-magenta: #4d7cff;
+  --font-display: var(--font-display);
+  --font-sans: var(--font-body);
+}
+
+:root {
+  color-scheme: dark;
+}
+
+* {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+body {
+  background: var(--color-ink);
+  color: #e7e9f3;
+  font-family: var(--font-body), system-ui, sans-serif;
+  overflow-x: hidden;
+}
+
+::selection {
+  background: rgba(36, 79, 208, 0.4);
+}
+
+/* Brand gradient text: cogn·ai·tive blue */
+.gradient-text {
+  background: linear-gradient(100deg, #4d7cff, #244fd0 50%, #1a3a9e);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Frosted glass panel */
+.glass {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  backdrop-filter: blur(14px);
+}
+
+/* Neon glow shadow */
+.glow {
+  box-shadow: 0 0 40px -8px rgba(36, 79, 208, 0.55);
+}
+
+/* Animated conic border used on cards */
+.neon-border {
+  position: relative;
+  isolation: isolate;
+}
+.neon-border::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(130deg, rgba(77, 124, 255, 0.7), rgba(36, 79, 208, 0.15) 40%, rgba(26, 58, 158, 0.7));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0.35;
+  transition: opacity 0.4s;
+}
+.neon-border:hover::before {
+  opacity: 1;
+}
+
+/* Faint grid + aurora backdrop */
+.grid-bg {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 60px 60px;
+  mask-image: radial-gradient(ellipse at 50% 0%, #000 30%, transparent 75%);
+}
+
+@keyframes aurora {
+  0%, 100% { transform: translate(-10%, -10%) rotate(0deg) scale(1); }
+  50% { transform: translate(10%, 10%) rotate(30deg) scale(1.2); }
+}
+.aurora {
+  animation: aurora 18s ease-in-out infinite;
+}
+
+@keyframes marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.marquee {
+  animation: marquee 30s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aurora, .marquee { animation: none; }
+}
+
+/* Lenis smooth scroll */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+.lenis.lenis-stopped {
+  overflow: hidden;
+}
+
+/*
+ * OrbitControls sets touch-action: none inline on the R3F event element (the Canvas wrapper div),
+ * which swallows page swipes on phones. Vertical swipes scroll the page; horizontal drags still rotate.
+ */
+.watch-scene,
+.watch-scene canvas {
+  touch-action: pan-y !important;
+}
+
+/*
+ * Pseudo-fullscreen AR try-on uses z-[9999]. Keep the site header above it
+ * so the hamburger / wordmark stay reachable, and reserve top clearance.
+ */
+html.ar-fullscreen-active {
+  --ar-nav-clearance: calc(4.75rem + env(safe-area-inset-top, 0px));
+}
+html.ar-fullscreen-active header {
+  z-index: 10050;
+}

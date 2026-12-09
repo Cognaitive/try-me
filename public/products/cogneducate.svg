@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" fill="none" role="img" aria-label="Cogneducate">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="640" y2="400" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#06101f"/>
+      <stop offset="1" stop-color="#0a1c3d"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="400" rx="28" fill="url(#bg)"/>
+  <!-- campus blocks -->
+  <rect x="120" y="180" width="90" height="140" rx="10" fill="#132a63" stroke="#244fd0" stroke-opacity="0.5"/>
+  <rect x="230" y="140" width="110" height="180" rx="10" fill="#1a3a9e" stroke="#4d7cff" stroke-opacity="0.55"/>
+  <rect x="360" y="170" width="100" height="150" rx="10" fill="#132a63" stroke="#244fd0" stroke-opacity="0.5"/>
+  <rect x="480" y="210" width="70" height="110" rx="10" fill="#0f2254" stroke="#244fd0" stroke-opacity="0.4"/>
+  <!-- windows -->
+  <g fill="#4d7cff" opacity="0.85">
+    <rect x="138" y="204" width="14" height="14" rx="2"/><rect x="162" y="204" width="14" height="14" rx="2"/><rect x="186" y="204" width="14" height="14" rx="2"/>
+    <rect x="138" y="232" width="14" height="14" rx="2"/><rect x="162" y="232" width="14" height="14" rx="2"/><rect x="186" y="232" width="14" height="14" rx="2"/>
+    <rect x="254" y="168" width="16" height="16" rx="2"/><rect x="280" y="168" width="16" height="16" rx="2"/><rect x="306" y="168" width="16" height="16" rx="2"/>
+    <rect x="254" y="198" width="16" height="16" rx="2"/><rect x="280" y="198" width="16" height="16" rx="2"/><rect x="306" y="198" width="16" height="16" rx="2"/>
+    <rect x="380" y="196" width="14" height="14" rx="2"/><rect x="404" y="196" width="14" height="14" rx="2"/><rect x="428" y="196" width="14" height="14" rx="2"/>
+  </g>
+  <!-- AI node orbit -->
+  <circle cx="320" cy="108" r="28" fill="#244fd0"/>
+  <circle cx="320" cy="108" r="10" fill="#fff"/>
+  <circle cx="288" cy="86" r="5" fill="#4d7cff"/>
+  <circle cx="356" cy="90" r="4" fill="#4d7cff"/>
+  <circle cx="348" cy="128" r="4" fill="#4d7cff"/>
+  <path d="M292 92l18 10M344 96l-14 8M340 122l-12-8" stroke="#4d7cff" stroke-width="1.5" opacity="0.7"/>
+  <rect x="100" y="328" width="440" height="6" rx="3" fill="#244fd0" opacity="0.35"/>
+</svg>

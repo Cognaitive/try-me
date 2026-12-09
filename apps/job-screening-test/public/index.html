@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Data Engineering Intern — Screening Test · Cogn'AI'tive</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onTurnstileLoad" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Cogn'AI'tive <span class="muted">· Hiring</span></div>
+    <div id="timer" class="timer" hidden></div>
+  </header>
+  <div id="preview-banner" class="preview-banner" role="status" hidden>Admin preview — not recorded. No attempt is created and answers are never sent.</div>
+
+  <main id="app" class="container">
+    <section id="view-intro">
+      <h1>Data Engineering Intern — screening test</h1>
+      <p class="lead">This short, timed test checks the skills the role needs every day: careful data verification,
+        numbers, SQL, Python data cleaning, data-quality judgement and writing prompts for AI.</p>
+      <div class="card">
+        <h2>Before you start</h2>
+        <ul class="rules">
+          <li class="void-rule"><strong>Leaving this tab or switching to another screen or window after the test starts VOIDS your attempt immediately.</strong> You cannot continue or submit. Stay on this page until you finish.</li>
+          <li>About <strong>44 minutes</strong> in 6 timed sections. Each section has its own timer and is submitted automatically when time runs out.</li>
+          <li>You get <strong>one attempt</strong> per email and phone number. Once started, the timer keeps running even if you close the tab — and closing or leaving still voids the test.</li>
+          <li>Use a laptop or desktop with a stable connection. A calculator is allowed; please don't get help from other people.</li>
+          <li>Questions differ between candidates. Paste and copy events are recorded. Tab or screen switches void the test (this is enforced on the server, not only in your browser).</li>
+          <li>You can't go back to a section after submitting it.</li>
+        </ul>
+      </div>
+
+      <form id="start-form" class="card" novalidate>
+        <h2>Log in to your test</h2>
+        <p class="lead">This attempt is unique to your application. Use the private link from your application page and the email you applied with. You cannot sit the test as someone else.</p>
+        <p id="app-bound" class="ok" hidden>Private application link recognised. Confirm your email to continue.</p>
+        <label>Email you applied with<input name="email" type="email" autocomplete="email" required maxlength="254"></label>
+        <label id="app-token-label">Private application link or code
+          <input name="appToken" autocomplete="off" spellcheck="false" maxlength="400" placeholder="Paste your /applications/… link or 64-character code">
+        </label>
+        <label>LinkedIn profile URL (if you did not include it when you applied)
+          <input name="linkedin" type="url" maxlength="200" placeholder="https://www.linkedin.com/in/your-name"></label>
+        <label class="check"><input name="consent" type="checkbox" required>
+          <span>I understand that leaving this tab or switching screens after the test starts <strong>voids</strong> this attempt.
+            I agree that Cogn'AI'tive may store my details, answers, test activity (time taken, tab/window leave events, paste and copy)
+            and a void reason if the attempt is voided, to assess my application for this role. My data is used only for hiring,
+            is seen only by the hiring team, and is deleted after <span id="retention">12 months</span>. I can ask to access, correct
+            or erase my data, or withdraw this consent, at any time by emailing the grievance contact, <a href="mailto:complain@cognaitive.in">complain@cognaitive.in</a>.
+            See the <a href="https://www.cognaitive.in/privacy" target="_blank" rel="noopener noreferrer">privacy notice</a>.</span></label>
+        <div id="turnstile" class="turnstile"></div>
+        <p id="start-error" class="error" role="alert" hidden></p>
+        <button id="start-btn" type="submit" class="btn primary" disabled>Log in and start</button>
+      </form>
+    </section>
+
+    <section id="view-section" hidden>
+      <div class="section-head">
+        <p id="sec-progress" class="muted"></p>
+        <h1 id="sec-title"></h1>
+        <p id="sec-instructions" class="lead"></p>
+        <pre id="sec-context" class="context" hidden></pre>
+      </div>
+      <form id="answers-form" novalidate>
+        <div id="items"></div>
+        <p id="submit-error" class="error" role="alert" hidden></p>
+        <button id="submit-btn" type="submit" class="btn primary">Submit section</button>
+      </form>
+    </section>
+
+    <section id="view-message" hidden>
+      <div class="card center">
+        <h1 id="msg-title"></h1>
+        <p id="msg-body" class="lead"></p>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

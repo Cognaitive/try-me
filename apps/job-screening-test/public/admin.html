@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Screening results · Cogn'AI'tive</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/admin.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Cogn'AI'tive <span class="muted">· Screening results</span></div>
+    <div><span id="who" class="muted"></span> <button id="logout" class="btn small" hidden>Sign out</button></div>
+  </header>
+
+  <main class="container">
+    <section id="view-login" hidden>
+      <form id="login-form" class="card login" novalidate>
+        <h1>Admin sign-in</h1>
+        <p class="lead">Sign in with your admin email and password.</p>
+        <label>Email<input name="email" type="email" autocomplete="username" required maxlength="254"></label>
+        <label>Password
+          <span class="pw">
+            <input name="password" type="password" autocomplete="current-password" required maxlength="128">
+            <button id="toggle-pw" class="btn small" type="button" aria-label="Show password">Show</button>
+          </span>
+        </label>
+        <p id="login-msg" class="error" role="alert" hidden></p>
+        <p><button id="login-submit" class="btn primary" type="submit">Sign in</button></p>
+      </form>
+    </section>
+
+    <section id="view-denied" hidden>
+      <div class="card center">
+        <h1>Access denied</h1>
+        <p class="lead">This account is not on the admin list.</p>
+      </div>
+    </section>
+
+    <section id="view-dash" hidden>
+      <div class="toolbar">
+        <label class="check"><input id="show-all" type="checkbox"> <span>Show all attempts (not only passed)</span></label>
+        <input id="search" class="grow" type="search" placeholder="Search name, email, phone">
+        <select id="review-filter" aria-label="Review status">
+          <option value="">Any review status</option>
+          <option value="new">New</option>
+          <option value="shortlisted">Shortlisted</option>
+          <option value="rejected">Rejected</option>
+        </select>
+        <select id="sort" aria-label="Sort">
+          <option value="pct">Sort: score</option>
+          <option value="finishedAt">Sort: newest</option>
+          <option value="timeTakenS">Sort: fastest</option>
+          <option value="name">Sort: name</option>
+        </select>
+        <button id="refresh" class="btn small">Refresh</button>
+        <button id="export" class="btn small">Export CSV</button>
+        <button id="preview" class="btn small" title="Opens the full candidate test in this tab. Nothing is recorded.">Preview test (not recorded)</button>
+      </div>
+      <p id="summary" class="muted"></p>
+      <div class="card scroll-x">
+        <table>
+          <thead><tr>
+            <th>Name</th><th>Score</th><th>Result</th><th>Sections</th><th>Time</th><th>Signals</th><th>Submitted</th><th>Review</th>
+          </tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <div id="detail" class="card" hidden></div>
+    </section>
+  </main>
+</body>
+</html>

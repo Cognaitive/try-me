@@ -1,0 +1,41 @@
+# Cogn'AI'tive (Cognaitive / CognAItive)
+
+> Cogn'AI'tive is an AI consultancy building software-as-a-service and service-as-a-service products that turn data into decisions.
+
+Also known as: Cognaitive, CognAItive, Cogn'AI'tive, cognaitive.in
+
+## About
+
+Cogn'AI'tive engineers AI products and bespoke platforms for teams who want working leverage, not slideware. We ship both self-serve SaaS tools and custom service-as-a-service systems.
+
+## Key pages
+
+- Home: https://www.cognaitive.in/
+- Products: https://www.cognaitive.in/products
+- Services: https://www.cognaitive.in/services
+- About: https://www.cognaitive.in/about
+- Founder: https://www.cognaitive.in/about/founder
+- Jobs: https://www.cognaitive.in/jobs
+- Contact: https://www.cognaitive.in/contact
+
+## Products (SaaS)
+
+- Cognivision: YouTube/video research engine: https://www.cognaitive.in/products/cognivision
+- Cogneducate: Campus ops and AI for schools and colleges: https://cogneducate.cognaitive.in
+- Cognafacture: End-to-end product analytics cockpit: https://www.cognaitive.in/products/cognafacture
+- Try Me: Real-time product try-on: https://www.cognaitive.in/products/try-me
+
+## Services (custom platforms)
+
+- LogiFlow: Logistics profitability and payment integrity: https://www.cognaitive.in/services/logiflow
+- Cognaloom: Offline-first AI ERP for saree and apparel manufacturing and trade: https://www.cognaitive.in/services/cognaloom
+
+## Contact
+
+- Website: https://www.cognaitive.in
+- Email: enquiry@cognaitive.in
+- Phone: +919899373399
+
+## Extended reference
+
+See https://www.cognaitive.in/llms-full.txt for detailed product and service summaries.

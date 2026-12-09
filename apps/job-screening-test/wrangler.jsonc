@@ -1,0 +1,31 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "job-screening-test",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "job-screening-test.cognaitive.in", "custom_domain": true }],
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "drop-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  "vars": {
+    "SUPABASE_URL": "https://hrfecrushatspxxucwxb.supabase.co",
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_8V7c5lbgSgB-iozXo8gp_g_mio29eqc",
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAFpcpxzHRGvse2iE",
+    "TURNSTILE_HOSTNAME": "job-screening-test.cognaitive.in",
+    "ALLOWED_ORIGINS": "https://job-screening-test.cognaitive.in"
+  },
+  // Secrets (set with `wrangler secret put`): GATE_SECRET, TURNSTILE_SECRET,
+  // EMAIL_HOOK_SECRET (same value as Vercel CRON_SECRET; omit in local/e2e so no real mail).
+  // Optional var WWW_ORIGIN (default https://www.cognaitive.in) for the rejection-email hook.
+  "ratelimits": [
+    { "name": "RL_API", "namespace_id": "41001", "simple": { "limit": 60, "period": 60 } },
+    { "name": "RL_START", "namespace_id": "41002", "simple": { "limit": 5, "period": 60 } }
+  ],
+  "observability": { "enabled": true }
+}

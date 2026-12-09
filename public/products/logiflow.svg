@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" fill="none" role="img" aria-label="LogiFlow">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="640" y2="400" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#06141a"/>
+      <stop offset="1" stop-color="#0a2430"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="400" rx="28" fill="url(#bg)"/>
+  <!-- route -->
+  <path d="M110 260c80-90 160-120 250-90s170 40 180 20" stroke="#244fd0" stroke-width="3" stroke-dasharray="10 10" opacity="0.7"/>
+  <!-- hubs -->
+  <circle cx="130" cy="250" r="16" fill="#244fd0"/>
+  <circle cx="320" cy="170" r="14" fill="#4d7cff"/>
+  <circle cx="500" cy="200" r="16" fill="#244fd0"/>
+  <!-- package -->
+  <rect x="286" y="220" width="68" height="52" rx="8" fill="#1a3a9e" stroke="#4d7cff"/>
+  <path d="M286 244h68M320 220v52" stroke="#4d7cff" stroke-opacity="0.7"/>
+  <!-- truck silhouette -->
+  <rect x="430" y="248" width="110" height="48" rx="10" fill="#132a63" stroke="#244fd0"/>
+  <rect x="520" y="232" width="40" height="40" rx="8" fill="#244fd0"/>
+  <circle cx="456" cy="300" r="14" fill="#040d25" stroke="#4d7cff" stroke-width="3"/>
+  <circle cx="526" cy="300" r="14" fill="#040d25" stroke="#4d7cff" stroke-width="3"/>
+  <g fill="#4d7cff">
+    <rect x="150" y="120" width="8" height="8" rx="1"/>
+    <rect x="166" y="112" width="6" height="6" rx="1"/>
+    <rect x="160" y="104" width="5" height="5" rx="1"/>
+  </g>
+</svg>

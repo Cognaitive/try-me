@@ -1,0 +1,13 @@
+{
+  "name": "job-screening-test",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:bank": "node scripts/build-bank.mjs",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.154.0"
+  }
+}

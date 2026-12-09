@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" fill="none" role="img" aria-label="Cognafacture">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="640" y2="400" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#071018"/>
+      <stop offset="1" stop-color="#0c2438"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="400" rx="28" fill="url(#bg)"/>
+  <!-- chart panel -->
+  <rect x="88" y="72" width="464" height="256" rx="18" fill="#0a1a2e" stroke="#244fd0" stroke-opacity="0.45"/>
+  <!-- bars -->
+  <rect x="140" y="220" width="36" height="70" rx="6" fill="#1a3a9e"/>
+  <rect x="196" y="180" width="36" height="110" rx="6" fill="#244fd0"/>
+  <rect x="252" y="150" width="36" height="140" rx="6" fill="#4d7cff"/>
+  <rect x="308" y="196" width="36" height="94" rx="6" fill="#244fd0" opacity="0.75"/>
+  <rect x="364" y="130" width="36" height="160" rx="6" fill="#4d7cff"/>
+  <!-- trend line -->
+  <path d="M140 250c40-50 80-90 140-100s100 20 150 10" stroke="#4d7cff" stroke-width="3" stroke-linecap="round" fill="none"/>
+  <circle cx="430" cy="160" r="7" fill="#fff"/>
+  <circle cx="430" cy="160" r="3.5" fill="#244fd0"/>
+  <!-- KPI chips -->
+  <rect x="430" y="220" width="90" height="28" rx="8" fill="#244fd0" opacity="0.9"/>
+  <rect x="430" y="258" width="70" height="18" rx="6" fill="#fff" opacity="0.18"/>
+  <g fill="#4d7cff">
+    <rect x="112" y="92" width="8" height="8" rx="1"/>
+    <rect x="126" y="86" width="6" height="6" rx="1"/>
+    <rect x="120" y="78" width="5" height="5" rx="1"/>
+  </g>
+</svg>

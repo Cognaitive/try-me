@@ -1,0 +1,12 @@
+---
+description: Use per-project Supabase CLI wrappers (two accounts on this Mac)
+alwaysApply: true
+---
+
+# Supabase CLI accounts
+
+- This repo (Cognaitive, project `hrfecrushatspxxucwxb`) and the Loom repo use different Supabase accounts.
+- For any remote command (`link`, `db push`, `migration list`, `projects`, etc.) use `supabase-cog ...`, never bare `supabase`. The Loom repo uses `supabase-loom`.
+- Wrappers live in `~/.local/bin/`, read the token from the macOS Keychain at runtime, and refuse to run if `supabase/.temp/project-ref` doesn't match.
+- Never print, echo, log, or write access tokens anywhere.
+- Temporary until the accounts are consolidated (~mid Nov 2026); then delete the Keychain items (`supabase-token-loom`, `supabase-token-cognaitive`), the wrappers, and this rule.
