@@ -5816,6 +5816,9 @@ function meshBandHex(data: Uint8ClampedArray, width: number, height: number, cir
 
 /** Front silhouette when the head is not a circle, square, or oval. The strap is left out. */
 function caseOutline(data: Uint8ClampedArray, width: number, height: number) {
+  const copy = new Uint8ClampedArray(data);
+  peelContactShadow({ width, height, data: copy }, 240);
+  data = copy;
   const spans: { left: number; right: number; span: number }[] = [];
   let maxSpan = 0;
   for (let y = 0; y < height; y += 1) {
@@ -6697,9 +6700,6 @@ function dropBackdrop(data: Uint8ClampedArray, width: number, height: number) {
       const frac = removed / Math.max(1, width * height);
       if (frac < 0.04 || frac > 0.86) copy.set(backup);
     }
-  }
-  if (luma >= 160 && spread <= 50) {
-    peelContactShadow({ width, height, data: copy }, luma);
   }
   return copy;
 }

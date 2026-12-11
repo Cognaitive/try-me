@@ -2,7 +2,7 @@ import type { WatchDesign } from "@/components/tryme/watchDesign";
 import { bezelTextureIsCompleteCircle, dialHasGhostRing, dialOuterChapterCut, dialTextureIncludesBezel, type RgbaImage } from "@/lib/trymeVisualMatch";
 
 /** Bump when extract or mesh rules change so an open preview rebuilds the design. */
-export const WATCH_RULESET_REVISION = 60;
+export const WATCH_RULESET_REVISION = 61;
 
 /**
  * Training is four phases. Each phase owns one job and hands a part sheet to the next.

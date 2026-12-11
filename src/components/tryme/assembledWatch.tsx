@@ -1394,10 +1394,18 @@ function SquareCase({ design, alexandreChristieFit }: { parts: WatchParts; desig
         {dialMap ? (
           <meshBasicMaterial map={dialMap} toneMapped={false} />
         ) : (
-          <meshStandardMaterial color={squareChrono ? "#111519" : design.dialColor} roughness={0.42} metalness={0.04} />
+          <meshStandardMaterial color={design.dialColor} roughness={0.42} metalness={0.04} />
         )}
       </mesh>
-      {squareChrono ? <SquareChronoDial width={squareDialW} height={squareDialH} z={CASE_D / 2 + 0.061} /> : null}
+      {squareChrono ? (
+        <SquareChronoDial
+          width={squareDialW}
+          height={squareDialH}
+          z={CASE_D / 2 + 0.061}
+          face={design.dialColor}
+          gold={design.accent || design.crownColor || design.metal}
+        />
+      ) : null}
       <mesh geometry={squareChrono ? squareDialGeometry : undefined} position={[0, 0, squareChrono ? CASE_D / 2 + 0.059 : CASE_D / 2 + 0.045]}>
         {squareChrono ? null : roundDial ? <circleGeometry args={[dialR, 72]} /> : <planeGeometry args={[CASE_W * 0.72, caseH * 0.74]} />}
         <meshPhysicalMaterial
@@ -1755,17 +1763,83 @@ function SquareChronoSide({ color }: { color: string; cabochon: boolean }) {
   );
 }
 
-function SquareChronoDial({ width, height, z }: { width: number; height: number; z: number }) {
-  const face = useTexture("/tryme/ac-dial-face.png");
-  useLayoutEffect(() => {
-    face.colorSpace = THREE.SRGBColorSpace;
-    face.anisotropy = 8;
-    face.needsUpdate = true;
-  }, [face]);
+function mixDialHex(hex: string, toward: number, amount: number) {
+  const value = Number.parseInt(hex.replace("#", ""), 16);
+  if (!Number.isFinite(value)) return hex;
+  const mix = (channel: number) => Math.round(channel + (toward - channel) * amount);
+  const red = mix((value >> 16) & 255);
+  const green = mix((value >> 8) & 255);
+  const blue = mix(value & 255);
+  return `#${((1 << 24) + (red << 16) + (green << 8) + blue).toString(16).slice(1)}`;
+}
+
+function useSquareChronoFace(face: string, gold: string) {
+  return useMemo(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1024;
+    canvas.height = 1024;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.fillStyle = face;
+    ctx.fillRect(0, 0, 1024, 1024);
+    const light = mixDialHex(face, 255, 0.18);
+    const dark = mixDialHex(face, 0, 0.22);
+    ctx.save();
+    ctx.translate(512, 512);
+    for (let index = 0; index < 96; index += 1) {
+      ctx.rotate((Math.PI * 2) / 96);
+      ctx.fillStyle = index % 2 === 0 ? light : dark;
+      ctx.fillRect(48, -2, 430, 4);
+    }
+    ctx.restore();
+    ctx.strokeStyle = gold;
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.arc(512, 512, 430, 0, Math.PI * 2);
+    ctx.stroke();
+    const registers = [
+      [512 + 210, 512],
+      [512, 512 + 210],
+      [512 - 210, 512],
+    ];
+    for (const [x, y] of registers) {
+      ctx.fillStyle = mixDialHex(face, 0, 0.28);
+      ctx.beginPath();
+      ctx.arc(x, y, 118, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = gold;
+      ctx.lineWidth = 8;
+      ctx.stroke();
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.needsUpdate = true;
+    return texture;
+  }, [face, gold]);
+}
+
+function SquareChronoDial({
+  width,
+  height,
+  z,
+  face,
+  gold,
+}: {
+  width: number;
+  height: number;
+  z: number;
+  face: string;
+  gold: string;
+}) {
+  const map = useSquareChronoFace(face, gold);
   return (
     <mesh position={[0, 0, z]}>
       <planeGeometry args={[width, height]} />
-      <meshBasicMaterial map={face} toneMapped={false} />
+      {map ? (
+        <meshBasicMaterial map={map} toneMapped={false} />
+      ) : (
+        <meshStandardMaterial color={face} roughness={0.42} metalness={0.04} />
+      )}
     </mesh>
   );
 }
