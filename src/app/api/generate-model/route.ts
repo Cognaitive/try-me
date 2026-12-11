@@ -3,6 +3,7 @@ import { existsSync } from "fs";
 import { mkdir, writeFile } from "fs/promises";
 import path from "path";
 import { sameOrigin } from "@/lib/request-guard";
+import { guessWatchPhotoMime, tripoUploadKind } from "@/lib/watchImageTypes";
 
 // Image-to-3D via the Tripo3D API (https://platform.tripo3d.ai).
 // POST: upload 4 watch photos (front, left, back, right) -> Tripo task id.
@@ -49,8 +50,8 @@ export async function POST(req: NextRequest) {
     );
   }
   const totalBytes = images.reduce((sum, f) => sum + f.size, 0);
-  if (totalBytes > MAX_IMAGE_BYTES || images.some((f) => !["image/jpeg", "image/png", "image/webp"].includes(f.type))) {
-    return NextResponse.json({ error: "Photos must be JPEG, PNG or WebP, up to 4 MB in total." }, { status: 400 });
+  if (totalBytes > MAX_IMAGE_BYTES || images.some((f) => !guessWatchPhotoMime(f))) {
+    return NextResponse.json({ error: "Photos must be a supported image type, up to 4 MB in total." }, { status: 400 });
   }
 
   try {
@@ -62,7 +63,8 @@ export async function POST(req: NextRequest) {
         const res = await fetch(`${API}/upload/sts`, { method: "POST", headers: { Authorization: `Bearer ${key}` }, body });
         const json = await res.json();
         if (json.code !== 0) throw new Error(json.message ?? "Image upload failed.");
-        return { type: file.type === "image/png" ? "png" : "jpeg", file_token: json.data.image_token as string };
+        const mime = guessWatchPhotoMime(file) ?? "image/jpeg";
+        return { type: tripoUploadKind(mime), file_token: json.data.image_token as string };
       }),
     );
 

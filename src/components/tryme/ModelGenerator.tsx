@@ -6,6 +6,8 @@ import { GlassCard } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import type { WatchParts } from "@/components/tryme/assembledWatch";
 import { framePart } from "@/components/tryme/framePart";
+import { isAcceptedWatchPhoto, normalizeWatchPhotoFile, WATCH_PHOTO_ACCEPT } from "@/components/tryme/watchImageFile";
+import { WATCH_DEMOS } from "@/components/tryme/watchDemos";
 
 type Status = "idle" | "error";
 
@@ -41,8 +43,6 @@ const EMPTY_SLOTS: Record<AngleId, File | null> = {
   strip: null,
 };
 
-const ACCEPTED = ["image/jpeg", "image/png", "image/webp"];
-
 /** Front, back, side, and band. The photos are joined into one watch. No background cut. */
 export function ModelGenerator({ onParts }: { onParts: (parts: WatchParts | null) => void }) {
   const [slots, setSlots] = useState<Record<AngleId, File | null>>(EMPTY_SLOTS);
@@ -66,6 +66,7 @@ export function ModelGenerator({ onParts }: { onParts: (parts: WatchParts | null
   });
   const [status, setStatus] = useState<Status>("idle");
   const [message, setMessage] = useState("");
+  const [demoBusy, setDemoBusy] = useState(false);
   const cutToken = useRef<Record<AngleId, number>>({ front: 0, back: 0, side: 0, strip: 0 });
   const previewsRef = useRef(previews);
   previewsRef.current = previews;
@@ -94,9 +95,9 @@ export function ModelGenerator({ onParts }: { onParts: (parts: WatchParts | null
 
   async function assignSlot(id: AngleId, file: File | null) {
     const token = ++cutToken.current[id];
-    if (file && !ACCEPTED.includes(file.type)) {
+    if (file && !isAcceptedWatchPhoto(file)) {
       setStatus("error");
-      setMessage("Use a JPEG, PNG, or WebP photo.");
+      setMessage("Use a photo file (JPEG, PNG, WebP, AVIF, GIF, or BMP). HEIC works in Safari; elsewhere save as JPEG first.");
       return;
     }
 
@@ -124,13 +125,47 @@ export function ModelGenerator({ onParts }: { onParts: (parts: WatchParts | null
     } catch (err) {
       if (cutToken.current[id] !== token) return;
       console.error("[frame-part]", err instanceof Error ? err.message : err);
-      setSlots((prev) => ({ ...prev, [id]: file }));
+      try {
+        const normalized = await normalizeWatchPhotoFile(file);
+        if (cutToken.current[id] !== token) return;
+        setSlots((prev) => ({ ...prev, [id]: normalized }));
+        setPreviews((prev) => {
+          if (prev[id]) URL.revokeObjectURL(prev[id]);
+          return { ...prev, [id]: URL.createObjectURL(normalized) };
+        });
+      } catch {
+        setSlots((prev) => ({ ...prev, [id]: file }));
+      }
     } finally {
       if (cutToken.current[id] === token) setCutting((prev) => ({ ...prev, [id]: false }));
     }
   }
 
+  async function loadDemoPack(packId: string) {
+    const pack = WATCH_DEMOS.find((item) => item.id === packId);
+    if (!pack) return;
+    setDemoBusy(true);
+    setMessage(pack.hint);
+    try {
+      for (const angle of ANGLES) {
+        const res = await fetch(pack.slots[angle.id]);
+        if (!res.ok) throw new Error(`Missing demo asset: ${angle.id}`);
+        const blob = await res.blob();
+        const file = new File([blob], `${pack.id}-${angle.id}.webp`, {
+          type: blob.type || "image/webp",
+        });
+        await assignSlot(angle.id, file);
+      }
+    } catch (err) {
+      setStatus("error");
+      setMessage(err instanceof Error ? err.message : "Could not load the demo pack.");
+    } finally {
+      setDemoBusy(false);
+    }
+  }
+
   const readyCount = ANGLES.filter((angle) => slots[angle.id]).length;
+  const anyCutting = ANGLES.some((angle) => cutting[angle.id]);
 
   return (
     <GlassCard className="p-5">
@@ -139,8 +174,22 @@ export function ModelGenerator({ onParts }: { onParts: (parts: WatchParts | null
         Build the watch from its parts
       </p>
       <p className="mt-1 text-xs text-white/50">
-        Add the front, the back, the side, and the band. The case is built from the shape in the photos, and the dial sits under the glass. A white sheet behind the part is left out. The part itself stays.
+        Add the front, the back, the side, and the band. The case is built from the shape in the photos, and the dial sits under the glass. A white sheet or black studio backdrop behind the part is left out. The part itself stays.
       </p>
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        {WATCH_DEMOS.map((pack) => (
+          <button
+            key={pack.id}
+            type="button"
+            disabled={demoBusy || anyCutting}
+            onClick={() => void loadDemoPack(pack.id)}
+            className="rounded-none border border-white/20 bg-white/5 px-3 py-1.5 text-[11px] text-white/80 transition hover:border-cyan/50 hover:text-white disabled:opacity-40"
+          >
+            {demoBusy ? "Loading demo..." : `Load demo: ${pack.label}`}
+          </button>
+        ))}
+      </div>
 
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {ANGLES.map((angle) => {
@@ -188,7 +237,7 @@ export function ModelGenerator({ onParts }: { onParts: (parts: WatchParts | null
                 )}
                 <input
                   type="file"
-                  accept="image/jpeg,image/png,image/webp"
+                  accept={WATCH_PHOTO_ACCEPT}
                   className="sr-only"
                   disabled={busySlot}
                   onChange={(event) => {
@@ -222,7 +271,9 @@ export function ModelGenerator({ onParts }: { onParts: (parts: WatchParts | null
             : `${readyCount} of 4 parts`}
       </p>
 
-      {status === "error" && <p className="mt-3 text-xs text-magenta">{message}</p>}
+      {message ? (
+        <p className={cn("mt-3 text-xs", status === "error" ? "text-magenta" : "text-white/50")}>{message}</p>
+      ) : null}
     </GlassCard>
   );
 }

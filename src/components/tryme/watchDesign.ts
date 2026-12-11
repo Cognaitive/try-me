@@ -1198,7 +1198,10 @@ function sampleImage(image: CanvasImageSource & { width: number; height: number 
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const ctx = canvas.getContext("2d", {
+    willReadFrequently: true,
+    colorSpace: "srgb",
+  } as CanvasRenderingContext2DSettings);
   if (!ctx) return { data: new Uint8ClampedArray(), width, height };
   ctx.drawImage(image, 0, 0, width, height);
   return { data: ctx.getImageData(0, 0, width, height).data, width, height };
@@ -6189,6 +6192,7 @@ function dropBackdrop(data: Uint8ClampedArray, width: number, height: number) {
     }
   };
   if (luma >= 175 && spread <= 40) peel(close);
+  if (luma <= 32 && spread <= 14) peel(close);
   // Studio gray is lighter than the sheet test. A one-pixel fringe can sit between it and the frame.
   const studio = (index: number) => {
     if (copy[index + 3] < 128) return false;
@@ -8578,7 +8582,8 @@ function hasCleanBackdrop(data: Uint8ClampedArray, width: number, height: number
     const index = (y * width + x) * 4;
     if (data[index + 3] < 128) transparent += 1;
   }
-  return transparent >= 3 || cornerLuma(data, width, height) >= 232;
+  const corner = cornerLuma(data, width, height);
+  return transparent >= 3 || corner >= 232 || corner <= 28;
 }
 
 function crownPixels(data: Uint8ClampedArray, width: number, height: number, circle: CircleRead) {
