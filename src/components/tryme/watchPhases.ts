@@ -1,4 +1,8 @@
 import type { WatchDesign } from "@/components/tryme/watchDesign";
+import { bezelTextureIsCompleteCircle, dialHasGhostRing, dialOuterChapterCut, dialTextureIncludesBezel, type RgbaImage } from "@/lib/trymeVisualMatch";
+
+/** Bump when extract or mesh rules change so an open preview rebuilds the design. */
+export const WATCH_RULESET_REVISION = 60;
 
 /**
  * Training is four phases. Each phase owns one job and hands a part sheet to the next.
@@ -216,6 +220,27 @@ function meshBand(design: WatchDesign) {
   return !design.bracelet && !design.leather;
 }
 
+function orangeDial(hex: string) {
+  const value = Number.parseInt(hex.replace("#", ""), 16);
+  if (!Number.isFinite(value)) return false;
+  const red = (value >> 16) & 255;
+  const green = (value >> 8) & 255;
+  const blue = value & 255;
+  return red > 150 && red > blue + 28 && green > 45;
+}
+
+/** Seiko 5-style orange diver: round steel 3-link, date, vivid orange face. */
+export function isOrangeSteelDiver(design: WatchDesign) {
+  return (
+    design.kind === "round" &&
+    Boolean(design.date) &&
+    Boolean(design.bracelet && design.bracelet.columns === 3) &&
+    !design.leather &&
+    orangeDial(design.dialColor) &&
+    !orangeDial(design.bandColor)
+  );
+}
+
 function plateZ(design: WatchDesign): number | null {
   if (!design.claspFace) return null;
   if (design.leather && design.clasp === "deployant") return CLASP_PLATE_Z.leather;
@@ -230,6 +255,12 @@ export function testCase(design: WatchDesign): PartCheck {
   const designOk = Boolean(design.kind) && Boolean(design.caseColor);
   const realSide = CASE_SIDE.thickness >= 0.28 && CASE_SIDE.thickness <= 0.4;
   const joinOk = realSide && design.depth > 0.4 && design.depth < 3;
+  if (design.diveBezel && design.depth < 1.02) {
+    return verdict("case", false, joinOk, "diver case is a thin disc. The photo is a thick sports case with a dive bezel");
+  }
+  if (design.kind === "round" && design.outline && !design.bracelet && !design.leather) {
+    return verdict("case", false, joinOk, "the case is a photo silhouette. The photo is a round watch with a mesh band");
+  }
   if (!designOk) return verdict("case", false, joinOk, "case shape or metal does not match the photo");
   if (CASE_SIDE.flank > 0.86) return verdict("case", true, false, "case side is a straight wall, not the sloped side in the photo");
   if (!realSide) return verdict("case", true, false, "case side is not the thickness in the side photo");
@@ -245,11 +276,44 @@ export function testBezel(design: WatchDesign): PartCheck {
   const slimOval =
     design.kind !== "oval" || (design.ovalStones > 0 ? design.ovalDialRx >= 0.5 && design.ovalDialRy >= 0.48 : design.ovalDialRx >= 0.84 && design.ovalDialRy >= 0.82);
   const joinOk = seated && narrowFlute && slimOval;
+  const pastedBezel = dialPixels(design);
+  if (pastedBezel && (dialTextureIncludesBezel(pastedBezel) || dialHasGhostRing(pastedBezel))) {
+    return verdict("bezel", false, false, "the dive bezel was pasted onto the dial instead of being a separate ring on the case");
+  }
+  if (design.diveBezel || isOrangeSteelDiver(design)) {
+    const ring = bezelPixels(design);
+    if (ring && !bezelTextureIsCompleteCircle(ring)) {
+      return verdict("bezel", false, false, "the black dive bezel is a complete circle in the photo. The 3D only draws it halfway");
+    }
+  }
+  if (design.diveBezel && design.bezelFrac > 0.74) {
+    return verdict("bezel", false, joinOk, "the dial crop includes the dive bezel. The face is only the inner dial");
+  }
   if (!designOk) return verdict("bezel", false, joinOk, "bezel style does not match the photo");
   if (!narrowFlute) return verdict("bezel", true, false, "fluted border does not match the photo. It is a sharp toothed rim, not a smooth ring");
   if (!slimOval) return verdict("bezel", true, false, "oval bezel is wider than the photo");
   if (!seated) return verdict("bezel", true, false, "bezel is not seated on the case around the dial");
   return verdict("bezel", true, true, `${design.bezel} bezel`);
+}
+
+function canvasPixels(canvas: HTMLCanvasElement | null): RgbaImage | null {
+  if (!canvas) return null;
+  try {
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    return { width: image.width, height: image.height, data: image.data };
+  } catch {
+    return null;
+  }
+}
+
+function dialPixels(design: WatchDesign): RgbaImage | null {
+  return canvasPixels(design.dial);
+}
+
+function bezelPixels(design: WatchDesign): RgbaImage | null {
+  return canvasPixels(design.bezelFace);
 }
 
 /** Dial tester. The face crop has to come from the photo and sit inside the bezel. */
@@ -259,6 +323,13 @@ export function testDial(design: WatchDesign): PartCheck {
   }
   if (design.dialSourceRejected) {
     return verdict("dial", false, false, "front photo contains repeated bracelet links; dial texture rejected to prevent the band image from being pasted onto the face");
+  }
+  const pixels = dialPixels(design);
+  if (pixels && (dialTextureIncludesBezel(pixels) || dialHasGhostRing(pixels) || dialOuterChapterCut(pixels))) {
+    return verdict("dial", false, false, "the inner circle on the dial is cut. Hour markers and the chapter must sit fully inside the face");
+  }
+  if (design.diveBezel && design.bezelFrac < 0.6) {
+    return verdict("dial", false, false, "the dial is smaller than the face in the photo. It must fill the bezel opening");
   }
   const designOk = Boolean(design.dial);
   const joinOk = designOk && design.bezelFrac < 0.98;
@@ -283,9 +354,24 @@ export function testCrown(design: WatchDesign): PartCheck {
     (!roundChrono || design.crownStyle === "guarded") &&
     (!design.squareChrono || design.crownStyle === "cabochon" || design.crownStyle === "plain");
   if (CASE_SIDE.crownFacets < 8) return verdict("crown", true, false, "crown is a smooth cylinder, not the faceted crown in the side photo");
+  if (isOrangeSteelDiver(design) && !goldTone(design.crownColor)) {
+    return verdict("crown", false, joinOk, "crown is steel. The photo is a gold knurled crown on the case");
+  }
+  if (isOrangeSteelDiver(design) && design.crownStyle === "plain") {
+    return verdict("crown", false, joinOk, "crown is a smooth cap. The photo is a knurled gold crown");
+  }
   if (!designOk) return verdict("crown", false, joinOk, `crown ${design.crownStyle} does not match the photo`);
   if (!joinOk) return verdict("crown", true, false, "crown is not seated on the case");
   return verdict("crown", true, true, `crown ${design.crownStyle}`);
+}
+
+function goldTone(hex: string) {
+  const value = Number.parseInt(hex.replace("#", ""), 16);
+  if (!Number.isFinite(value)) return false;
+  const red = (value >> 16) & 255;
+  const green = (value >> 8) & 255;
+  const blue = value & 255;
+  return red > 150 && red > blue + 20 && green > blue + 10;
 }
 
 /** Button tester. A chrono has two pushers around the crown. Any other watch has none. */
@@ -309,6 +395,9 @@ export function testLugs(design: WatchDesign): PartCheck {
   const squareMesh = isSquareMeshChronograph(design);
   const meshTucked = !meshBand(design) || (squareMesh ? SQUARE_MESH_PROFILE.entryTuck >= 0.06 : design.kind === "square" || design.lugStyle === "hooded");
   const joinOk = designOk && meshTucked;
+  if (isOrangeSteelDiver(design) && design.lugStyle === "integrated") {
+    return verdict("lugs", false, false, "end links were read as an integrated case. The photo is a round diver with lugs the oyster bracelet meets");
+  }
   if (!designOk) return verdict("lugs", false, false, "lug shape does not match the photo");
   if (!meshTucked) return verdict("lugs", true, false, "mesh does not tuck under the lugs");
   return verdict("lugs", true, joinOk, design.lugStyle);
@@ -329,6 +418,9 @@ export function testBracelet(design: WatchDesign): PartCheck {
     design.clasp === "safety" ||
     (design.clasp === "deployant" && design.kind === "square" && design.squareChrono);
   const joinOk = meetsEnds && meshLocked && squareMeshFit;
+  if (isOrangeSteelDiver(design) && (design.bracelet?.pitch ?? 0.22) > 0.18) {
+    return verdict("bracelet", false, joinOk, "bracelet links are bricks. The photo is a slim three-link oyster that meets the case");
+  }
   if (!designOk) return verdict("bracelet", false, joinOk, "link count does not match the photo");
   if (!meshLocked) return verdict("bracelet", true, false, "mesh is not joined to a mesh lock");
   if (!squareMeshFit) return verdict("bracelet", true, false, "square mesh band does not meet its case joint and safety lock");

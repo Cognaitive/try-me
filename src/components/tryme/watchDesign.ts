@@ -1,4 +1,5 @@
-import { CASE_SIDE, GOLD_MESH, SQUARE_MESH_PROFILE, checkParts, partSheet, type PartCheck, type PartRead } from "@/components/tryme/watchPhases";
+import { CASE_SIDE, GOLD_MESH, SQUARE_MESH_PROFILE, checkParts, isOrangeSteelDiver, partSheet, type PartCheck, type PartRead } from "@/components/tryme/watchPhases";
+import { bezelTextureIsCompleteCircle, peelContactShadow } from "@/lib/trymeVisualMatch";
 
 export type WatchKind = "round" | "square" | "oval" | "chrono";
 export type BezelStyle = "fluted" | "smooth";
@@ -42,6 +43,10 @@ export type WatchDesign = {
   metal: string;
   depth: number;
   dial: HTMLCanvasElement | null;
+  /** Dark painted dive-bezel insert cropped from the front photo. */
+  bezelFace: HTMLCanvasElement | null;
+  /** Front photo has a dark dive-bezel ring around an inner dial. */
+  diveBezel: boolean;
   caseback: HTMLCanvasElement | null;
   /** Alligator or leather patch taken from the photos, used when Strip is empty. */
   strap: HTMLCanvasElement | null;
@@ -126,6 +131,8 @@ export function emptyDesign(): WatchDesign {
     metal: "#c5c9cf",
     depth: 1,
     dial: null,
+    bezelFace: null,
+    diveBezel: false,
     caseback: null,
     strap: null,
     leather: null,
@@ -208,21 +215,32 @@ export async function readWatchDesign(
 
   if (front) {
     const read = sampleImage(front);
+    const peeled = dropBackdrop(read.data, read.width, read.height);
     const measured = resolveFrontCircle(read.data, read.width, read.height);
-    const caseShape = caseCircle(read.data, read.width, read.height);
+    const caseShape = caseCircle(peeled, read.width, read.height);
     const squareHead = caseShape.radius > Math.min(read.width, read.height) * 0.16 &&
-      (caseShape.kind === "square" || squareCorners(read.data, read.width, read.height, caseShape));
+      (caseShape.kind === "square" || squareCorners(peeled, read.width, read.height, caseShape));
     // A wide strap makes the outer silhouette square. The case stays the measured head:
     // a round diver stays round, a square case stays square.
     const roundHead = measured.kind === "round" || measured.kind === "chrono" || measured.kind === "oval";
     let circle = squareHead && !roundHead ? { ...caseShape, kind: "square" as const } : measured;
     // A circle measured on the dial is the face, not the case. Metal in the
     // four corners keeps a square case square. A round head has empty corners.
-    const squareMetal = squareCaseMetal(read.data, read.width, read.height, caseShape);
+    const squareMetal = squareCaseMetal(peeled, read.width, read.height, caseShape);
     if (circle.kind !== "square" && squareMetal) circle = { ...caseShape, kind: "square" as const };
     if (circle.kind === "square" && !squareMetal) {
       const disk = circularDialInside(read.data, read.width, read.height);
       if (disk) circle = disk;
+    }
+    // Gold mesh fills the photo corners, so the bounding box looks square. A
+    // round head with no pushers is still a round watch, not a square chrono.
+    if (
+      circle.kind === "square" &&
+      !hasSidePushers(read.data, read.width, read.height, caseShape) &&
+      subdialCount(read.data, read.width, read.height, caseShape) < 2
+    ) {
+      const goldHead = findCircularWatchHead(read.data, read.width, read.height);
+      if (goldHead && goldHead.radius > 8) circle = goldHead;
     }
     const hasCalendar = hasDateWindow(read.data, read.width, read.height, circle);
     const squareChronograph = circle.kind === "square" &&
@@ -295,8 +313,13 @@ export async function readWatchDesign(
       design.bezel = finish.bezel;
       design.accent = finish.accent;
       design.accentWide = finish.accentWide;
-      const borderFrac = measureBezelBorder(read.data, read.width, read.height, circle, finish.bezel, Boolean(finish.accent), finish.accentWide);
+      const diveFrac = darkDiveBezelInnerFrac(read.data, read.width, read.height, circle);
+      const borderFrac = diveFrac ?? measureBezelBorder(read.data, read.width, read.height, circle, finish.bezel, Boolean(finish.accent), finish.accentWide);
       design.lugStyle = detectLugStyle(read.data, read.width, read.height, circle);
+      if (diveFrac) {
+        design.lugStyle = "tapered";
+        design.diveBezel = true;
+      }
       // A fluted rim is a separate bezel. End links that meet the case are not an integrated lug, and they must not wipe the teeth.
       if (finish.bezel === "fluted" && design.lugStyle === "integrated") design.lugStyle = "tapered";
       let dialFrac = borderFrac;
@@ -320,11 +343,21 @@ export async function readWatchDesign(
       design.bezelFrac = dialFrac;
       const cropPad = dialFrac >= 0.86 ? 0.99 : 0.985;
       const painted = saturatedFace(read.data, read.width, read.height, circle);
-      const faceCrop = painted && painted.radius < circle.radius * dialFrac * 0.85 && painted.radius > circle.radius * 0.28 ? painted : null;
+      const faceCrop = !diveFrac && painted && painted.radius < circle.radius * dialFrac * 0.85 && painted.radius > circle.radius * 0.28 ? painted : null;
       if (faceCrop) design.bezelFrac = Math.min(0.9, Math.max(0.62, faceCrop.radius / Math.max(1, circle.radius)));
       design.dial = faceCrop
         ? cropCircle(front, read.width, read.height, faceCrop, 0.98)
-        : cropCircle(front, read.width, read.height, circle, dialFrac * cropPad);
+        : cropCircle(front, read.width, read.height, circle, (diveFrac ?? dialFrac) * (diveFrac ? 1 : cropPad));
+      if (diveFrac) {
+        design.bezelFrac = diveFrac;
+        design.dialColor = faceColor(read.data, read.width, read.height, {
+          ...circle,
+          radius: circle.radius * diveFrac * 0.9,
+          ry: circle.ry * diveFrac * 0.9,
+        });
+        design.dial = cropDiveDial(front, read.width, read.height, circle, diveFrac, design.dialColor);
+        design.bezelFace = cropRing(front, read.width, read.height, circle, diveFrac, 0.97);
+      }
       design.sunburst = hasSunburst(read.data, read.width, read.height, circle);
       design.date = hasDateWindow(read.data, read.width, read.height, circle);
     }
@@ -494,9 +527,9 @@ export async function readWatchDesign(
   // The photo outline is only for a head that is not a circle. One outline must not become every watch.
   if (!meshHead && design.kind === "round" && design.bezel !== "fluted" && !(design.bracelet && design.bracelet.columns >= 3) && front) {
     const read = sampleImage(front);
-    if (design.leather) {
-      // Leather on a round head uses the modeled round case and this photo's dial.
-      // The extruded photo outline was turning this chronograph into a blank slab.
+    if (design.leather || frontMeshBand(front)) {
+      // Leather or mesh on a round head uses the modeled round case and this photo's dial.
+      // The extruded photo outline was turning the mesh into a blank stadium slab.
       design.outline = null;
       const bright = whiteDialCircle(read.data, read.width, read.height, 200, 0.62, "full");
       if (bright) {
@@ -512,7 +545,7 @@ export async function readWatchDesign(
         }
       }
     } else {
-      design.outline = caseOutline(read.data, read.width, read.height);
+      design.outline = caseOutline(dropBackdrop(read.data, read.width, read.height), read.width, read.height);
     }
   }
   if (!meshHead) lockBraceletColors(design, front, strip);
@@ -995,6 +1028,8 @@ export async function readWatchDesign(
     design.dialSourceRejected = false;
     design.bezelFrac = SQUARE_MESH_PROFILE.dialFill;
   }
+
+  applyInnerFaceFromPhoto(design, front);
 
   design.parts = partSheet(design);
   design.checks = checkParts(design);
@@ -3500,6 +3535,156 @@ function saturatedFace(data: Uint8ClampedArray, width: number, height: number, c
   return { kind: "round", cx, cy, radius, ry: radius };
 }
 
+/** Inner orange dial only. White markers and the black dive bezel are not this face. */
+function orangeFace(data: Uint8ClampedArray, width: number, height: number, circle: CircleRead): CircleRead | null {
+  if (circle.radius < 16) return null;
+  const orange = (red: number, green: number, blue: number) =>
+    red > 150 && red > blue + 28 && green > 45 && red >= green - 12;
+  const distances: number[] = [];
+  const reach = Math.min(circle.radius, circle.ry);
+  const y0 = Math.max(0, Math.round(circle.cy - reach));
+  const y1 = Math.min(height - 1, Math.round(circle.cy + reach));
+  const x0 = Math.max(0, Math.round(circle.cx - reach));
+  const x1 = Math.min(width - 1, Math.round(circle.cx + reach));
+  for (let y = y0; y <= y1; y += 2) {
+    for (let x = x0; x <= x1; x += 2) {
+      const dx = (x - circle.cx) / Math.max(1, circle.radius);
+      const dy = (y - circle.cy) / Math.max(1, circle.ry);
+      if (dx * dx + dy * dy > 0.92) continue;
+      const index = (y * width + x) * 4;
+      if (isSheet(data, index)) continue;
+      if (!orange(data[index], data[index + 1], data[index + 2])) continue;
+      distances.push(Math.hypot(x - circle.cx, y - circle.cy));
+    }
+  }
+  if (distances.length < 40) return null;
+  distances.sort((a, b) => a - b);
+  const radius = distances[Math.floor(distances.length * 0.98)] ?? 0;
+  if (radius < 12) return null;
+  return { kind: "round", cx: circle.cx, cy: circle.cy, radius, ry: radius };
+}
+
+/** Inner edge of the black dive bezel. Minute hashes are not the bezel. */
+function paintedDialInnerFrac(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  circle: CircleRead,
+) {
+  const paint = (red: number, green: number, blue: number) => {
+    const luma = (red + green + blue) / 3;
+    const chroma = Math.max(red, green, blue) - Math.min(red, green, blue);
+    const lume = luma > 140 && chroma < 120;
+    const colour = chroma > 28 && luma > 50 && luma < 230;
+    return lume || colour;
+  };
+  const dark = (red: number, green: number, blue: number) => {
+    const luma = (red + green + blue) / 3;
+    const chroma = Math.max(red, green, blue) - Math.min(red, green, blue);
+    return luma < 72 && chroma < 50;
+  };
+  const reaches: number[] = [];
+  for (let i = 0; i < 48; i++) {
+    const angle = (i / 48) * Math.PI * 2;
+    let last = 0.42;
+    let darkHits = 0;
+    for (let t = 0.38; t <= 0.86; t += 0.008) {
+      const x = Math.round(circle.cx + Math.cos(angle) * circle.radius * t);
+      const y = Math.round(circle.cy + Math.sin(angle) * circle.ry * t);
+      if (x < 0 || y < 0 || x >= width || y >= height) break;
+      const index = (y * width + x) * 4;
+      if (isSheet(data, index)) break;
+      const red = data[index];
+      const green = data[index + 1];
+      const blue = data[index + 2];
+      if (paint(red, green, blue)) {
+        last = t;
+        darkHits = 0;
+      } else if (dark(red, green, blue) && t > 0.52) {
+        darkHits += 1;
+        if (darkHits >= 8) break;
+      } else {
+        darkHits = 0;
+      }
+    }
+    if (last > 0.5) reaches.push(last);
+  }
+  if (reaches.length < 12) return null;
+  reaches.sort((a, b) => a - b);
+  return Math.min(0.74, Math.max(0.62, (reaches[Math.floor(reaches.length * 0.8)] ?? 0.68) + 0.02));
+}
+
+function applyDiveInnerFace(
+  design: WatchDesign,
+  front: CanvasImageSource & { width: number; height: number },
+) {
+  const read = sampleImage(front);
+  const circle = resolveFrontCircle(read.data, read.width, read.height);
+  if (circle.radius <= 8) {
+    design.diveBezel = true;
+    return;
+  }
+  const face = orangeFace(read.data, read.width, read.height, circle);
+  const painted = paintedDialInnerFrac(read.data, read.width, read.height, circle);
+  const orangeFrac =
+    face && face.radius > circle.radius * 0.28 && face.radius < circle.radius * 0.82
+      ? face.radius / circle.radius
+      : 0;
+  const prior = design.bezelFrac > 0.55 && design.bezelFrac < 0.74 ? design.bezelFrac : 0;
+  const holeFrac = Math.max(orangeFrac, painted ?? 0, prior);
+  const frac = Math.min(0.72, Math.max(0.62, holeFrac || 0.66));
+  design.bezelFrac = frac;
+  design.diveBezel = true;
+  const inner = { ...circle, radius: circle.radius * frac * 0.82, ry: circle.ry * frac * 0.82 };
+  design.dialColor = faceColor(read.data, read.width, read.height, inner);
+  design.dial = cropDiveDial(front, read.width, read.height, circle, frac, design.dialColor);
+  design.bezelFace = cropRing(front, read.width, read.height, circle, frac, 0.97);
+  const ringCtx = design.bezelFace.getContext("2d");
+  if (ringCtx) {
+    const image = ringCtx.getImageData(0, 0, design.bezelFace.width, design.bezelFace.height);
+    if (!bezelTextureIsCompleteCircle({ width: image.width, height: image.height, data: image.data })) {
+      design.bezelFace = null;
+    }
+  }
+}
+
+/** Every new photo: crop the inner face at the bezel hole. Seiko extras stay orange-only. */
+function applyInnerFaceFromPhoto(
+  design: WatchDesign,
+  front: (CanvasImageSource & { width: number; height: number }) | null,
+) {
+  if (!front) return;
+  if (isOrangeSteelDiver(design)) {
+    applyOrangeSteelDiver(design, front);
+    return;
+  }
+  if (design.kind !== "round") return;
+  if (!design.bracelet && !design.leather) return;
+  if (design.diveBezel) applyDiveInnerFace(design, front);
+}
+
+function applyOrangeSteelDiver(
+  design: WatchDesign,
+  front: CanvasImageSource & { width: number; height: number },
+) {
+  design.lugStyle = "tapered";
+  design.outline = null;
+  design.clasp = "deployant";
+  design.claspPushers = true;
+  design.crownStyle = "fluted";
+  if (!warmColorHex(design.crownColor)) design.crownColor = "#c9a24a";
+  if (design.depth < 1.08) design.depth = 1.12;
+  if (design.bracelet) {
+    design.bracelet = {
+      ...design.bracelet,
+      columns: 3,
+      pitch: 0.14,
+      centerFrac: Math.min(0.4, Math.max(0.32, design.bracelet.centerFrac ?? 0.36)),
+    };
+  }
+  applyDiveInnerFace(design, front);
+}
+
 function ovalCasebackPlate(data: Uint8ClampedArray, width: number, height: number): CircleRead | null {
   const stopped = (x: number, y: number) => {
     if (x < 1 || y < 1 || x >= width - 1 || y >= height - 1) return true;
@@ -4621,6 +4806,52 @@ function caseOpening(data: Uint8ClampedArray, width: number, height: number) {
   return { bezel, strap };
 }
 
+/** Inner edge of a dark painted dive bezel. Orange/teal/black rings must not be cropped as the dial. */
+function darkDiveBezelInnerFrac(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  circle: CircleRead,
+) {
+  const ring = (from: number, to: number) => {
+    let luma = 0;
+    let chroma = 0;
+    let n = 0;
+    for (let i = 0; i < 48; i++) {
+      const angle = (i / 48) * Math.PI * 2;
+      const t = (from + to) / 2;
+      const x = Math.round(circle.cx + Math.cos(angle) * circle.radius * t);
+      const y = Math.round(circle.cy + Math.sin(angle) * circle.ry * t);
+      if (x < 0 || y < 0 || x >= width || y >= height) continue;
+      const index = (y * width + x) * 4;
+      if (isSheet(data, index)) continue;
+      const red = data[index];
+      const green = data[index + 1];
+      const blue = data[index + 2];
+      luma += (red + green + blue) / 3;
+      chroma += Math.max(red, green, blue) - Math.min(red, green, blue);
+      n += 1;
+    }
+    if (!n) return null;
+    return { luma: luma / n, chroma: chroma / n };
+  };
+  const face = ring(0.28, 0.48);
+  if (!face || face.chroma < 26 || face.luma < 60) return null;
+  let inner = -1;
+  for (let t = 0.52; t <= 0.88; t += 0.02) {
+    const band = ring(t, t + 0.04);
+    if (!band) continue;
+    if (band.luma < 88 && band.luma < face.luma - 36) {
+      inner = t;
+      break;
+    }
+  }
+  if (inner < 0) return null;
+  const confirm = ring(Math.min(0.9, inner + 0.06), Math.min(0.94, inner + 0.12));
+  if (!confirm || confirm.luma > 110) return null;
+  return Math.min(0.72, Math.max(0.58, inner - 0.02));
+}
+
 function measureBezelBorder(
   data: Uint8ClampedArray,
   width: number,
@@ -5040,16 +5271,77 @@ function whiteDialCircle(
   return { kind: "chrono", cx, cy, radius, ry };
 }
 
+/** Inner dive face: crop at the bezel hole so hour markers are not sliced. */
+function cropDiveDial(
+  image: CanvasImageSource & { width: number; height: number },
+  sampleWidth: number,
+  sampleHeight: number,
+  circle: CircleRead,
+  holeFrac: number,
+  fillHex: string,
+) {
+  const scaleX = image.width / sampleWidth;
+  const scaleY = image.height / sampleHeight;
+  const radius = circle.radius * holeFrac * ((scaleX + scaleY) / 2);
+  const cx = circle.cx * scaleX;
+  const cy = circle.cy * scaleY;
+  const size = 768;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return canvas;
+  ctx.fillStyle = fillHex;
+  ctx.fillRect(0, 0, size, size);
+  ctx.beginPath();
+  ctx.arc(size / 2, size / 2, size / 2 - 1, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.drawImage(image, cx - radius, cy - radius, radius * 2, radius * 2, 0, 0, size, size);
+  const parsed = Number.parseInt(fillHex.replace("#", ""), 16);
+  if (!Number.isFinite(parsed)) return canvas;
+  const fillR = (parsed >> 16) & 255;
+  const fillG = (parsed >> 8) & 255;
+  const fillB = parsed & 255;
+  const imageData = ctx.getImageData(0, 0, size, size);
+  const data = imageData.data;
+  const mid = size / 2;
+  const rim = size / 2 - 1;
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const dist = Math.hypot(x - mid, y - mid);
+      if (dist < rim * 0.9 || dist > rim) continue;
+      const index = (y * size + x) * 4;
+      const red = data[index];
+      const green = data[index + 1];
+      const blue = data[index + 2];
+      const luma = (red + green + blue) / 3;
+      const chroma = Math.max(red, green, blue) - Math.min(red, green, blue);
+      if (luma > 140 && chroma < 120) continue;
+      if (Math.abs(red - fillR) < 52 && Math.abs(green - fillG) < 52 && Math.abs(blue - fillB) < 52) continue;
+      if (red > 140 && red > blue + 16 && green > 38) continue;
+      data[index] = fillR;
+      data[index + 1] = fillG;
+      data[index + 2] = fillB;
+      data[index + 3] = 255;
+    }
+  }
+  ctx.putImageData(imageData, 0, 0);
+  return canvas;
+}
+
 function cropCircle(
   image: CanvasImageSource & { width: number; height: number },
   sampleWidth: number,
   sampleHeight: number,
   circle: CircleRead,
   fraction: number,
+  fillHex?: string,
+  pad = 1,
 ) {
   const scaleX = image.width / sampleWidth;
   const scaleY = image.height / sampleHeight;
-  const radius = circle.radius * fraction * ((scaleX + scaleY) / 2);
+  const grow = Math.max(1, pad);
+  const radius = circle.radius * fraction * grow * ((scaleX + scaleY) / 2);
   const cx = circle.cx * scaleX;
   const cy = circle.cy * scaleY;
   const size = 640;
@@ -5061,7 +5353,88 @@ function cropCircle(
   ctx.beginPath();
   ctx.arc(size / 2, size / 2, size / 2 - 1, 0, Math.PI * 2);
   ctx.clip();
+  if (fillHex) {
+    ctx.fillStyle = fillHex;
+    ctx.fillRect(0, 0, size, size);
+  }
   ctx.drawImage(image, cx - radius, cy - radius, radius * 2, radius * 2, 0, 0, size, size);
+  if (grow > 1 && fillHex) preserveOuterLume(ctx, size, grow, fillHex);
+  return canvas;
+}
+
+function preserveOuterLume(
+  ctx: CanvasRenderingContext2D,
+  size: number,
+  grow: number,
+  fillHex: string,
+) {
+  const parsed = Number.parseInt(fillHex.replace("#", ""), 16);
+  if (!Number.isFinite(parsed)) return;
+  const fillR = (parsed >> 16) & 255;
+  const fillG = (parsed >> 8) & 255;
+  const fillB = parsed & 255;
+  const faceR = (size / 2 - 1) / grow;
+  const image = ctx.getImageData(0, 0, size, size);
+  const data = image.data;
+  const cx = size / 2;
+  const cy = size / 2;
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const dist = Math.hypot(x - cx, y - cy);
+      if (dist < faceR || dist > size / 2 - 0.5) continue;
+      const index = (y * size + x) * 4;
+      const red = data[index];
+      const green = data[index + 1];
+      const blue = data[index + 2];
+      const luma = (red + green + blue) / 3;
+      const chroma = Math.max(red, green, blue) - Math.min(red, green, blue);
+      const lume = luma > 140 && chroma < 120;
+      const paint = red > 140 && red > blue + 16 && green > 38;
+      if (lume || paint) continue;
+      data[index] = fillR;
+      data[index + 1] = fillG;
+      data[index + 2] = fillB;
+      data[index + 3] = 255;
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+}
+
+function cropRing(
+  image: CanvasImageSource & { width: number; height: number },
+  sampleWidth: number,
+  sampleHeight: number,
+  circle: CircleRead,
+  innerFrac: number,
+  outerFrac: number,
+) {
+  const scaleX = image.width / sampleWidth;
+  const scaleY = image.height / sampleHeight;
+  const scale = (scaleX + scaleY) / 2;
+  const outer = circle.radius * outerFrac * scale;
+  const inner = circle.radius * innerFrac * scale;
+  const cx = circle.cx * scaleX;
+  const cy = circle.cy * scaleY;
+  const size = 640;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return canvas;
+  ctx.beginPath();
+  ctx.arc(size / 2, size / 2, size / 2 - 1, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.drawImage(image, cx - outer, cy - outer, outer * 2, outer * 2, 0, 0, size, size);
+  const hole = Math.max(4, (inner / Math.max(1, outer)) * (size / 2));
+  ctx.globalCompositeOperation = "destination-out";
+  ctx.beginPath();
+  ctx.arc(size / 2, size / 2, hole, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalCompositeOperation = "destination-over";
+  ctx.fillStyle = "#0a0a0a";
+  ctx.beginPath();
+  ctx.arc(size / 2, size / 2, size / 2 - 1, 0, Math.PI * 2);
+  ctx.fill();
   return canvas;
 }
 
@@ -5292,17 +5665,29 @@ function matchSteelCase(design: WatchDesign) {
  * and the rose connectors do not become the case.
  */
 function keepRoundMesh(design: WatchDesign, front: (CanvasImageSource & { width: number; height: number }) | null) {
-  if (!front || !fullWidthDarkBand(front)) return false;
+  if (!front) return false;
+  if (!(frontMeshBand(front) || fullWidthDarkBand(front))) return false;
   const read = sampleImage(front);
-  const circle = resolveFrontCircle(read.data, read.width, read.height);
   const measuredCase = caseCircle(read.data, read.width, read.height);
-  if (design.kind === "square" || circle.kind === "square" || squareCorners(read.data, read.width, read.height, measuredCase)) return false;
-  const shell = darkShellHex(read.data, read.width, read.height, circle);
+  if (design.squareChrono) return false;
+  if (hasSidePushers(read.data, read.width, read.height, measuredCase)) return false;
+  if (subdialCount(read.data, read.width, read.height, measuredCase) >= 2) return false;
+  const head =
+    findCircularWatchHead(read.data, read.width, read.height) ??
+    resolveFrontCircle(read.data, read.width, read.height);
+  if (!head || head.radius <= 8 || head.kind === "square" || head.kind === "oval") return false;
+  const circle = head;
+  const shell =
+    darkShellHex(read.data, read.width, read.height, circle) ??
+    goldCaseHex(read.data, read.width, read.height, circle) ??
+    smoothCaseHex(read.data, read.width, read.height, circle);
   if (!shell) return false;
   design.leather = null;
   design.innerLeather = null;
   design.kind = "round";
   design.outline = null;
+  design.diveBezel = false;
+  design.squareChrono = false;
   design.bracelet = null;
   design.bezel = "smooth";
   design.aspect = 1;
@@ -5315,18 +5700,48 @@ function keepRoundMesh(design: WatchDesign, front: (CanvasImageSource & { width:
     design.accent = lip;
     design.accentWide = false;
     design.crownColor = lip;
+  } else if (warmColorHex(shell)) {
+    design.crownColor = shell;
   }
-  if (ring) design.bezelFrac = Math.min(0.84, Math.max(0.62, ring.frac));
+  design.bezelFrac = ring ? Math.min(0.92, Math.max(0.82, ring.frac)) : Math.min(0.92, Math.max(0.84, design.bezelFrac || 0.9));
   const mesh = meshBandHex(read.data, read.width, read.height, circle);
   if (mesh) {
     design.bandColor = mesh;
     design.centerColor = mesh;
     design.claspColor = mesh;
   }
-  const dialFrac = ring ? ring.frac * 0.94 : Math.min(0.86, Math.max(0.62, design.bezelFrac || 0.74));
-  design.dial = cropCircle(front, read.width, read.height, circle, dialFrac);
+  const inner = { ...circle, radius: circle.radius * 0.7, ry: circle.ry * 0.7 };
+  design.dialColor = faceColor(read.data, read.width, read.height, inner);
+  const dialFrac = Math.min(0.94, Math.max(0.86, design.bezelFrac));
+  design.dial = cropCircle(front, read.width, read.height, circle, dialFrac, design.dialColor);
+  design.dialSourceRejected = false;
   console.info("MESH_HEAD", JSON.stringify({ case: design.caseColor, lip: design.accent, band: design.bandColor }));
   return true;
+}
+
+function goldCaseHex(data: Uint8ClampedArray, width: number, height: number, circle: CircleRead) {
+  const samples: number[][] = [];
+  for (let step = 0; step < 96; step += 1) {
+    const angle = (step / 96) * Math.PI * 2;
+    if (Math.abs(Math.sin(angle)) > 0.72) continue;
+    for (const frac of [0.9, 0.96, 1.02]) {
+      const x = Math.round(circle.cx + Math.cos(angle) * circle.radius * frac);
+      const y = Math.round(circle.cy + Math.sin(angle) * circle.ry * frac);
+      if (x < 0 || y < 0 || x >= width || y >= height) continue;
+      const index = (y * width + x) * 4;
+      if (isSheet(data, index)) continue;
+      const red = data[index];
+      const green = data[index + 1];
+      const blue = data[index + 2];
+      const luma = (red + green + blue) / 3;
+      const spread = Math.max(red, green, blue) - Math.min(red, green, blue);
+      if (luma < 120 || luma > 236 || spread < 12) continue;
+      if (red < blue + 18 || green < blue + 4) continue;
+      samples.push([red, green, blue]);
+    }
+  }
+  if (samples.length < 10) return null;
+  return pickRange(samples, 0.3, 0.7);
 }
 
 function roseRing(data: Uint8ClampedArray, width: number, height: number, circle: CircleRead) {
@@ -5391,7 +5806,8 @@ function meshBandHex(data: Uint8ClampedArray, width: number, height: number, cir
     const green = band.data[i + 1];
     const blue = band.data[i + 2];
     const luma = (red + green + blue) / 3;
-    if (luma > 90 || red > blue + 16) continue;
+    if (luma > 90 && red <= blue + 16) continue;
+    if (luma < 28) continue;
     samples.push([red, green, blue]);
   }
   if (samples.length < 12) return null;
@@ -5942,6 +6358,7 @@ function paintWatch(
     }
     design.claspPushers = false;
   }
+  applyInnerFaceFromPhoto(design, front);
   fitStrip(design);
 }
 
@@ -6280,6 +6697,9 @@ function dropBackdrop(data: Uint8ClampedArray, width: number, height: number) {
       const frac = removed / Math.max(1, width * height);
       if (frac < 0.04 || frac > 0.86) copy.set(backup);
     }
+  }
+  if (luma >= 160 && spread <= 50) {
+    peelContactShadow({ width, height, data: copy }, luma);
   }
   return copy;
 }
