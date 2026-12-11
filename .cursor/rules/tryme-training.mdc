@@ -6,7 +6,7 @@ alwaysApply: false
 
 # Try Me training phases
 
-One watch per pass. Do not retune a different watch in the same change.
+One watch per pass. Do not retune a different watch in the same change. Do not change a watch that already matches its photos unless the user asks about that watch.
 
 ## Phases
 
@@ -28,22 +28,50 @@ Ask for the front, the side, and the back with the clasp readable. A strip photo
 - Guess a missing part from another watch.
 - Leave a clasp floating, blank, or unjoined when the photo shows a plate and writing.
 - Put the engraved plate on the inner face of the lock. The writing faces out.
+- Lean the writing on the lock or the caseback to the left or the right. It faces the front and sits square on the plate. A spin that follows the crown or the bracelet fails the check. The word reads across the plate.
 - Let the last links cover the lock. The writing stays clear of the bracelet.
 - Leave a gap between the last links and the lock. The links meet the plate edge.
 - Change crown, buttons, link count, or lug style for a watch that already matches its photos.
 - Give a watch its own side thickness. Every watch uses `CASE_SIDE`.
 - Paste a photo on the lock when the pictures do not show a lock. That lock is a plain plate in the strap colour. A black crop or a highlight is not a lock.
-- Invent a caseback when no back photo was added. The back stays plain metal. A back photo is the engraved disc only, inside the rim, and the writing reads the right way.
+- Invent a caseback when no back photo was added. The back stays plain metal. A back photo is the engraved disc only, inside the rim, and the writing reads the right way. An angled back photo is straightened onto that disc so the whole engraving sits in the circle and the word stays level. The bracelet and crown stay outside it. A round photo caseback sits in the back rim at the case rear plane. A separate card in front of the case fails the caseback check.
 - Draw a fluted bezel across the dial. The ridges are the outer rim only, and they are sharp teeth (`FLUTE`). A smooth ring fails the bezel check.
 - Join a five-link bracelet with a blank arc. The links themselves meet the case. The first row touches the lugs from the front and from the back. A gap between the case and the bracelet fails the check.
+- Leave a gap where a round link bracelet meets the case. The end link sits inside the rim (`CASE_JOIN`). A bar floating in that gap fails the bracelet check. This is every round link bracelet, not one named watch.
+- Paste the bracelet into the dial, or leave the opening empty so the band shows through the face. The dial is the colored face inside the bezel. A green dial does not paint the steel links. The band color comes from the bracelet.
 - Wash the dial photo with the scene light. The face keeps the color from the photo.
 - Crush a pale gold mesh into orange. The band, case, and lock keep the champagne from the photo. Blue stays with the green (`GOLD_MESH`).
 - Draw a mesh band as a dark coarse crosshatch. It is a fine even weave (`MESH_WEAVE`). A coarse cloth fails the bracelet check.
 - Draw a steel and rose-gold bracelet as one gold bar down the middle. The photo is steel, rose gold, wide steel, rose gold, steel (`TONE_ROW`). The rose links sit between the steel links. Short gold bars fail the bracelet check.
 - Turn a one-colour Milanese mesh into links. A blue mesh and a pale gold mesh stay mesh. A fine weave is not five links, and a pale gold mesh is not an orange 3-link.
 - Crush a two-tone centre into orange. The centre links keep the gold from the photo. A measured link length above 0.28 stays that length.
-- Build a mesh lock as a winged deployant, a flat card, or a small label. It is a thick plate (`MESH_PLATE`). From the side you see that thickness and a hinge bar where the mesh enters. The writing covers the outer face, stays square to the plate, and reads the same way as the engraving. Turning the word on its side fails the check.
+- Build a mesh lock as a winged deployant, a flat card, or a small label. It is a thick plate (`MESH_PLATE`). From the side you see that thickness and a hinge bar where the mesh enters. The writing covers the outer face, stays square to the plate, and reads the same way as the engraving. Turning the word on its side fails the check. A bar must not stick out of the left or right of that plate (`MESH_PLATE.sidePast` stays 0). Hinge bars stay at the ends where the mesh enters, inside the plate width.
+- Drop a pale, gold, or white dial because the mesh beside it looks like a bracelet. A solid light center is that photo's face (`solidDialDisk`). The weave is the band. Stick markers in place of the photo fail the dial check. Do not fill the gap with another watch's dial image.
+- Rotate a caseback so the word follows the bracelet. The word stays level. Straighten an angled plate only when that back is a round ellipse with a wide word across the middle (`perspectiveCaseback`). A flat, square, or oval back keeps its own crop. An oval back is not spun. The bracelet and crown stay outside the disc. Do not stamp one watch's rear onto other uploads. A Back photo is that watch's own disc only.
+- Build an oval lock as a wide plate with bars past the sides. It is the small center fold, with the button on the outer face. The outer links run beside it.
+
+## One watch does not restyle the others
+
+- A fix for one watch must not change the case, bezel, dial, crown, band, or caseback of any other watch. Do not point every upload at one saved image, one outline, or one case builder.
+- A shared fault is fixed on that part only. The side pins on the mesh lock were a lock fault, so only those pins came off. Dials, cases, bezels, crowns, and bands were not retuned with them.
+- Each reader stays on its own signature. `perspectiveCaseback` runs only for a round back whose plate is an ellipse with a wide word. Every other back is unchanged. `solidDialDisk` only keeps the light face in that same photo. The approved square face loads only when `squareChrono` is set. The full leather dial frame runs only when the strap is leather and the head is round.
+- Read the case from that photo's head, not from the strap and not from the previous watch. A round head stays round. A square head stays square. An oval head stays oval.
+- The photo outline is only for a head that is not a circle and not a square. A round dial uses the modeled round case, with that photo's own dial in the opening. Do not extrude one watch's outline onto the next upload.
+- An angled leather photo must not leave that watch's dial shifted. Frame the whole face only when the strap is leather and the head is round. Do not apply that frame to a mesh band or a square case.
+- A circle measured inside the dial is the face, not the case. Metal in the four corners of the case keeps that watch square. Empty corners keep a round head round.
+- Never reuse one watch's dial, caseback, or clasp image on another watch. A new watch is read from its own four photos. Do not copy a finished watch's crop, colors, or mesh onto it.
 
 ## New photo
 
 The same readers and the nine part testers build the next image. Do not add a branch for a file name. A mesh photo becomes a fine weave in the photo's metal, with a flat lock whose writing covers the plate. A link photo keeps its link count, and a leather photo keeps the pin buckle.
+
+## Square bronze mesh chronograph
+
+- Keep `kind` **square**, not round `chrono`. Set `squareChrono` only for this square head, when it has both subdials and side pushers. A round chronograph must not take this case, dial, or crown.
+- Bronze or rose-gold is **case metal only**. A dark full-width mesh band keeps its own `bandColor`, `centerColor`, and `claspColor`. Do not paint the strap bronze when `darkSquareChronoBandTone` or `fullWidthDarkBand` is true.
+- Clasp is a **black deployant** with the photo plate when the back shows the open fold. Do not force mesh safety on this signature.
+- Crown and pushers are **dark metal** beside the case; a blue stone on the crown end is `cabochon`, not an all-bronze crown.
+- Mesh leaves the **square case edge** (`squareMeshMeet`). Do not tuck the weave under the case (`z0` behind the dial). The inner bezel hole follows `bezelFrac`, not the wide default square ring.
+- The dial is the approved face at `public/tryme/ac-dial-face.png`, shown only when `squareChrono` is set. Do not redraw a generic dial, and do not put this face on a round or leather watch. Do not paste the whole front photo, the case frame included, onto the case.
+- The square chrono caseback is the engraved silver plate from `public/tryme/ac-caseback.png`, shown at that photo's aspect ratio. A redrawn grey plate fails the caseback check.
+- The lock mark is black on the black plate. A grey or silver logo fails the clasp check.

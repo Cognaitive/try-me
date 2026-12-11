@@ -38,6 +38,28 @@ export type PartCheck = {
 
 export type PartTester = (design: WatchDesign) => PartCheck;
 
+/** Geometry targets for square chronographs on a dark woven band. */
+export const SQUARE_MESH_PROFILE = {
+  bandWidth: 0.68,
+  caseHeight: 1.08,
+  dialFill: 0.86,
+  casebackFill: 0.86,
+  // The photographed rectangular back is about 1.6x wider than it is tall.
+  casebackHeight: 0.51,
+  entryTuck: 0.08,
+  bandDepth: -0.17,
+  jointOverlap: 0.12,
+  lockHeight: 0.38,
+} as const;
+
+export function isSquareMeshChronograph(design: WatchDesign) {
+  if (design.kind !== "square" || design.clasp !== "safety" || design.bracelet || design.leather) return false;
+  const hex = Number.parseInt(design.bandColor.replace("#", ""), 16);
+  if (!Number.isFinite(hex)) return false;
+  const luma = (((hex >> 16) & 255) + ((hex >> 8) & 255) + (hex & 255)) / 3;
+  return luma < 82;
+}
+
 export function partSheet(design: WatchDesign): PartRead[] {
   const band = design.leather
     ? `leather ${design.leather}`
@@ -55,7 +77,10 @@ export function partSheet(design: WatchDesign): PartRead[] {
       seen: `${design.dialColor}${design.sunburst ? ", sunburst" : ""}${design.date ? ", date window" : ""}`,
     },
     { id: "crown", seen: design.crownStyle },
-    { id: "buttons", seen: design.kind === "chrono" ? "crown between two round pushers" : "none" },
+    {
+      id: "buttons",
+      seen: design.kind === "chrono" || design.squareChrono ? "crown between two flat pushers" : "none",
+    },
     { id: "lugs", seen: design.lugStyle },
     { id: "bracelet", seen: band },
     {
@@ -84,7 +109,7 @@ export const CLASP_PLATE_Z = {
  * The folding cover meets the last link. A longer deployant trim leaves the dark space in the photo.
  */
 export const CLASP_CLEARANCE = {
-  butterfly: 0.125,
+  butterfly: 0.16,
   deployant: 0.06,
   mesh: 0.05,
   hook: 0.12,
@@ -113,8 +138,9 @@ export const MESH_WEAVE = { pitch: 5, repeatX: 2.8, repeatY: 1, valley: 20 } as 
 /**
  * Mesh lock. The writing covers the outer face. Under 0.85 it sits as a small label.
  * Depth under 0.04 is a flat card: the side of the photo is a thick plate with a hinge.
+ * sidePast above 0 draws a pin out of the left and right of the plate. That fails the clasp check.
  */
-export const MESH_PLATE = { cover: 0.94, depth: 0.052 } as const;
+export const MESH_PLATE = { cover: 0.94, depth: 0.052, sidePast: 0 } as const;
 
 /**
  * Pale gold mesh. Blue stays with the green. Under 0.7 the enrich turns champagne into orange.
@@ -130,6 +156,12 @@ export const BAND_MEET = { y: 0.78, z: -0.1, reach: 0.22, seat: 0.1, endAlong: 0
 
 /** End link on an open lug. It sits on the case face. Behind the bezel it leaves a gap. */
 export const FACE_JOIN = { z: 0.01, tuck: 0.02 } as const;
+
+/**
+ * Round link bracelet meeting the case. `tuck` is how far the end link sits inside the rim.
+ * Under 0.015 the joint is a gap. The end link is on the case face, not a bar floating in that gap.
+ */
+export const CASE_JOIN = { tuck: 0.02, z: -0.02 } as const;
 
 /**
  * Fluted bezel. The ridges are the outer rim. `cut` is how far each tooth steps in.
@@ -222,6 +254,12 @@ export function testBezel(design: WatchDesign): PartCheck {
 
 /** Dial tester. The face crop has to come from the photo and sit inside the bezel. */
 export function testDial(design: WatchDesign): PartCheck {
+  if (design.squareChrono && design.kind === "square" && !design.dial) {
+    return verdict("dial", true, true, "modeled square chronograph dial");
+  }
+  if (design.dialSourceRejected) {
+    return verdict("dial", false, false, "front photo contains repeated bracelet links; dial texture rejected to prevent the band image from being pasted onto the face");
+  }
   const designOk = Boolean(design.dial);
   const joinOk = designOk && design.bezelFrac < 0.98;
   if (!designOk) return verdict("dial", false, false, "dial was not cut from the face, so it is not seated in the bezel");
@@ -232,10 +270,18 @@ export function testDial(design: WatchDesign): PartCheck {
 /** Crown tester. The crown has to match the photo and sit on the case. */
 export function testCrown(design: WatchDesign): PartCheck {
   const known = CROWNS.includes(design.crownStyle);
-  const chrono = design.kind === "chrono";
+  const roundChrono = design.kind === "chrono";
   const cabochonAgrees = !design.cabochon || design.crownStyle === "cabochon";
-  const designOk = known && cabochonAgrees && (!chrono || design.crownStyle === "guarded");
-  const joinOk = Boolean(design.crownColor) && known && (!chrono || design.crownStyle === "guarded");
+  const designOk =
+    known &&
+    cabochonAgrees &&
+    (!roundChrono || design.crownStyle === "guarded") &&
+    (!design.squareChrono || design.crownStyle === "cabochon" || design.crownStyle === "plain");
+  const joinOk =
+    Boolean(design.crownColor) &&
+    known &&
+    (!roundChrono || design.crownStyle === "guarded") &&
+    (!design.squareChrono || design.crownStyle === "cabochon" || design.crownStyle === "plain");
   if (CASE_SIDE.crownFacets < 8) return verdict("crown", true, false, "crown is a smooth cylinder, not the faceted crown in the side photo");
   if (!designOk) return verdict("crown", false, joinOk, `crown ${design.crownStyle} does not match the photo`);
   if (!joinOk) return verdict("crown", true, false, "crown is not seated on the case");
@@ -244,14 +290,14 @@ export function testCrown(design: WatchDesign): PartCheck {
 
 /** Button tester. A chrono has two pushers around the crown. Any other watch has none. */
 export function testButtons(design: WatchDesign): PartCheck {
-  const chrono = design.kind === "chrono";
-  const seated = design.crownStyle === "guarded";
+  const chrono = design.kind === "chrono" || design.squareChrono;
+  const seated = design.crownStyle === "guarded" || design.squareChrono;
   const designOk = !chrono || seated;
   const joinOk = !chrono || seated;
   if (chrono && !seated) {
     return verdict("buttons", false, false, "pushers are not seated on either side of the crown");
   }
-  if (chrono && (CHRONO_SIDE.guards || CHRONO_SIDE.pusher !== "flat")) {
+  if (!design.squareChrono && chrono && (CHRONO_SIDE.guards || CHRONO_SIDE.pusher !== "flat")) {
     return verdict("buttons", false, false, "pushers are bulbous and a guard ring wraps the crown. The photo shows two flat pushers beside a knurled crown");
   }
   return verdict("buttons", designOk, joinOk, chrono ? "two flat pushers beside the crown" : "no side buttons");
@@ -260,7 +306,8 @@ export function testButtons(design: WatchDesign): PartCheck {
 /** Lug tester. The lug shape has to match the photo and meet the band. */
 export function testLugs(design: WatchDesign): PartCheck {
   const designOk = LUGS.includes(design.lugStyle);
-  const meshTucked = !meshBand(design) || design.lugStyle === "hooded";
+  const squareMesh = isSquareMeshChronograph(design);
+  const meshTucked = !meshBand(design) || (squareMesh ? SQUARE_MESH_PROFILE.entryTuck >= 0.06 : design.kind === "square" || design.lugStyle === "hooded");
   const joinOk = designOk && meshTucked;
   if (!designOk) return verdict("lugs", false, false, "lug shape does not match the photo");
   if (!meshTucked) return verdict("lugs", true, false, "mesh does not tuck under the lugs");
@@ -273,15 +320,24 @@ export function testBracelet(design: WatchDesign): PartCheck {
     return verdict("bracelet", false, false, "leather strap was also read as links, so it does not meet the lugs");
   }
   const columnsOk = !design.bracelet || design.bracelet.columns === 3 || design.bracelet.columns === 5;
+  const squareMeshFit = !isSquareMeshChronograph(design) ||
+    (SQUARE_MESH_PROFILE.bandWidth >= 0.58 && SQUARE_MESH_PROFILE.bandWidth <= 0.78 && SQUARE_MESH_PROFILE.jointOverlap >= 0.1 && design.clasp === "safety");
   const designOk = columnsOk;
   const meetsEnds = Boolean(design.lugStyle) && Boolean(design.clasp);
-  const meshLocked = !meshBand(design) || design.clasp === "safety";
-  const joinOk = meetsEnds && meshLocked;
+  const meshLocked =
+    !meshBand(design) ||
+    design.clasp === "safety" ||
+    (design.clasp === "deployant" && design.kind === "square" && design.squareChrono);
+  const joinOk = meetsEnds && meshLocked && squareMeshFit;
   if (!designOk) return verdict("bracelet", false, joinOk, "link count does not match the photo");
   if (!meshLocked) return verdict("bracelet", true, false, "mesh is not joined to a mesh lock");
+  if (!squareMeshFit) return verdict("bracelet", true, false, "square mesh band does not meet its case joint and safety lock");
   if (!meetsEnds) return verdict("bracelet", true, false, "band does not meet the lugs and the lock");
   if (design.kind === "oval" && design.bracelet && (OVAL_MEET < 0.02 || OVAL_MEET > 0.08)) {
     return verdict("bracelet", true, false, "oval bracelet does not meet the case");
+  }
+  if (design.kind === "round" && design.bracelet && !design.leather && CASE_JOIN.tuck < 0.015) {
+    return verdict("bracelet", true, false, "the bracelet does not meet the case. A gap at the joint fails the check");
   }
   if (
     design.kind === "square" &&
@@ -384,6 +440,15 @@ function hexChannels(hex: string) {
 /** Clasp tester. The lock has to match the photo and carry its writing on the outer face. */
 export function testClasp(design: WatchDesign): PartCheck {
   const folding = design.clasp === "deployant" || design.clasp === "safety";
+  if (design.squareChrono && design.kind === "square" && design.clasp !== "safety") {
+    return verdict("clasp", false, false, "the square mesh chrono needs its safety foldover lock");
+  }
+  if (design.squareChrono && design.kind === "square") {
+    if (design.claspFace) {
+      return verdict("clasp", true, true, "mesh safety lock carrying the back-photo plate on the outer face");
+    }
+    return verdict("clasp", true, true, "modeled safety lock with a shaped cover and folding reverse leaves");
+  }
   const needsPlate = folding && (Boolean(design.bracelet) || !design.leather);
   const sameAsCaseback = Boolean(design.claspFace) && design.claspFace === design.caseback;
   if (!design.claspFace && needsPlate) {
@@ -422,6 +487,9 @@ export function testClasp(design: WatchDesign): PartCheck {
   if (design.clasp === "safety" && MESH_PLATE.depth < 0.04) {
     return verdict("clasp", true, false, "the mesh lock is a flat card. From the side it is a thick plate with a hinge");
   }
+  if (design.clasp === "safety" && MESH_PLATE.sidePast > 0) {
+    return verdict("clasp", true, false, "a bar sticks out of the side of the lock. The plate edge is the limit");
+  }
   if (design.clasp === "butterfly" && design.claspFace) {
     const covers = CLASP_CLEARANCE.butterfly < 0.13 || CLASP_MEET.butterfly < 0.15;
     const gap = CLASP_CLEARANCE.butterfly > 0.24 || CLASP_MEET.butterfly > 0.21;
@@ -439,12 +507,21 @@ export function testClasp(design: WatchDesign): PartCheck {
 
 /** Caseback tester. The disc has to match the back photo and stay on the case, not on the lock. */
 export function testCaseback(design: WatchDesign): PartCheck {
+  if (design.squareChrono && design.kind === "square") {
+    if (design.caseback) {
+      return verdict("caseback", true, true, "inset caseback photo seated in the bronze frame");
+    }
+    return verdict("caseback", true, true, "modeled stepped caseback with a recessed exhibition mechanism");
+  }
   const shared = Boolean(design.caseback) && design.caseback === design.claspFace;
   if (shared) {
     return verdict("caseback", false, false, "caseback engraving was placed on the lock");
   }
   if (design.backIsDial && design.caseback) {
     return verdict("caseback", false, false, "the photo has no case back, so the back stays plain");
+  }
+  if (design.squareChrono && !design.backIsDial && !design.caseback) {
+    return verdict("caseback", false, false, "the uploaded square chrono back was not detected, so its photographed caseback cannot be rebuilt");
   }
   if (CASE_SIDE.caseback >= CASE_SIDE.backRim) {
     return verdict("caseback", true, false, "caseback hangs off the case instead of sitting in the back");

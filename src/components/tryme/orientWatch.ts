@@ -4,8 +4,8 @@ import * as THREE from "three";
  * Stand a generated watch up in the orbit viewer.
  * The thinnest axis faces the camera (+Z) when it is clearly flatter than the
  * other two. The longest axis goes up (+Y) when it is clearly longer.
- * Axes that are already close stay put, so a model Tripo already framed
- * front-on is left alone. Call this with the parent group at identity.
+ * Axes that are already close stay put, so a model already framed front-on
+ * is left alone. Call this with the parent group at identity.
  */
 export function orientGeneratedWatch(model: THREE.Object3D) {
   model.position.set(0, 0, 0);

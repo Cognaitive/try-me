@@ -15,6 +15,9 @@ import { AssembledWatch, type WatchParts } from "@/components/tryme/assembledWat
 import { orientGeneratedWatch } from "@/components/tryme/orientWatch";
 
 const MODEL_URL = "/models/apple_watch_ultra_2.glb";
+// Bump this when watch extraction rules change so an already-open preview
+// rebuilds its parsed design instead of keeping the previous useWatchDesign state.
+const WATCH_RULESET_REVISION = 47;
 const TARGET_SIZE = 2.6;
 const PHOTO_HEIGHT = 3.1;
 
@@ -211,7 +214,7 @@ export default function WatchScene({
       <Suspense fallback={<LoadingWatch />}>
         {hasParts && parts ? (
           <>
-            <AssembledWatch parts={parts} />
+            <AssembledWatch key={`rules-${WATCH_RULESET_REVISION}`} parts={parts} />
             <ContactShadows position={[0, -1.45, 0]} opacity={0.45} scale={8} blur={2.4} far={4} color="#000000" />
             <Environment files="/hdri/potsdamer_platz_1k.hdr" />
           </>
@@ -236,10 +239,15 @@ export default function WatchScene({
       </Suspense>
       {photos ? null : (
         <OrbitControls
+          key={`orbit-${WATCH_RULESET_REVISION}-${orbitWide ? "parts" : "model"}`}
           makeDefault
           enablePan={false}
           enableZoom={custom || orbitWide}
-          autoRotate={autoRotate}
+          // Part assemblies need a stable front-facing default. Auto-rotation
+          // eventually puts the wide strap in front of the case and hides the
+          // dial, making the watch appear to disappear. Keep orbit manual for
+          // uploads while preserving the sample model's ambient rotation.
+          autoRotate={autoRotate && !orbitWide}
           autoRotateSpeed={parts ? 0.4 : 1.4}
           minDistance={parts ? 2.6 : 2.4}
           maxDistance={9}
