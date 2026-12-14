@@ -102,6 +102,8 @@ export type WatchDesign = {
   dialWindow: "full" | "slot-vertical" | "slot-horizontal";
   /** Case metal and band metal were sampled separately and differ in the photo. */
   caseBandSplit: boolean;
+  /** Steel case with black ceramic centre links and BERING globe back (e.g. 18539). */
+  beringGlobeCaseback: boolean;
 };
 
 export type DialWindow = WatchDesign["dialWindow"];
@@ -195,7 +197,22 @@ export function emptyDesign(): WatchDesign {
     checks: [],
     dialWindow: "full",
     caseBandSplit: false,
+    beringGlobeCaseback: false,
   };
+}
+
+/** Integrated steel + black ceramic 3-link bracelet with the polar globe caseback. */
+export function isBeringCeramicBracelet(design: WatchDesign) {
+  return Boolean(
+    design.beringGlobeCaseback ||
+      (design.bracelet?.columns === 3 &&
+        !design.leather &&
+        hexLuma(design.centerColor) < 100 &&
+        hexLuma(design.bandColor) > hexLuma(design.centerColor) + 20 &&
+        hexLuma(design.bandColor) < 220 &&
+        !warmColorHex(design.bandColor) &&
+        !warmColorHex(design.centerColor)),
+  );
 }
 
 export async function readWatchDesign(
@@ -870,13 +887,14 @@ export async function readWatchDesign(
     const cSpread = cParts ? Math.max(...cParts) - Math.min(...cParts) : 0;
     const pureBlackCeramic = hexLuma(design.centerColor) < 62 && cSpread < 18;
     design.lugStyle = "integrated";
+    design.beringGlobeCaseback = true;
     design.caseColor = polishedFlatSteel(design.caseColor);
     design.metal = design.caseColor;
     design.crownColor = design.caseColor;
     design.bandColor = design.caseColor;
     if (pureBlackCeramic) design.centerColor = "#1c1c1e";
     design.bracelet = { columns: 3, centerFrac: 0.62, pitch: design.bracelet?.pitch && design.bracelet.pitch >= 0.28 ? design.bracelet.pitch : 0.36 };
-    design.clasp = "safety";
+    design.clasp = "deployant";
     design.claspPushers = true;
     design.claspColor = design.caseColor;
     const marked =
@@ -885,6 +903,20 @@ export async function readWatchDesign(
     if (marked && plateHasInk(marked)) {
       design.claspFace = marked;
       keepClasp = true;
+    }
+    if (back && !backIsDial) {
+      if (!design.caseback || !plateHasInk(design.caseback)) {
+        const globe = engravedCaseback(back);
+        if (globe && plateHasInk(globe)) design.caseback = globe;
+      }
+      if (!design.caseback || !plateHasInk(design.caseback)) {
+        const read = sampleImage(back);
+        const circle = settleFace(read.data, read.width, read.height, solidCase(read.data, read.width, read.height));
+        if (circle.radius > 8) {
+          const cropped = cropCircle(back, read.width, read.height, circle, CASE_SIDE.casebackInset * 0.9);
+          if (cropped && !isHollowCrop(cropped)) design.caseback = cropped;
+        }
+      }
     }
   }
   const steelGold =
@@ -999,7 +1031,7 @@ export async function readWatchDesign(
     if (bump !== null) design.caseback = aimCaseback(design.caseback, bump);
   }
   if (design.caseback && design.kind === "square") design.caseback = engraveOnMetal(design.caseback, design.caseColor);
-  else if (design.caseback) design.caseback = seatOnSteel(design.caseback);
+  else if (design.caseback && !design.beringGlobeCaseback) design.caseback = seatOnSteel(design.caseback);
   if (design.claspFace) design.claspFace = squareToFront(design.claspFace);
 
   // Calvin Klein's blue date dial and centered gold three-link bracelet are
@@ -4720,6 +4752,39 @@ function twoToneLinkBand(photo: CanvasImageSource & { width: number; height: num
   return bandTwoTone(band.data, band.width, band.height, box, box.h >= box.w);
 }
 
+/** Steel rails with dark ceramic centers. A link bracelet, never Milanese mesh. */
+function blackCenterLinkBand(photo: CanvasImageSource & { width: number; height: number } | null) {
+  if (!photo) return false;
+  const read = sampleImage(photo);
+  const peeled = dropBackdrop(read.data, read.width, read.height);
+  const circle = resolveFrontCircle(read.data, read.width, read.height);
+  const band = underCase(peeled, read.width, read.height, circle);
+  if (!band) return false;
+  const box = foregroundBox(band.data, band.width, band.height);
+  if (!box || box.w < 16 || box.h < 12) return false;
+  const vertical = box.h >= box.w;
+  let darkMid = 0;
+  let midCount = 0;
+  let brightEdge = 0;
+  let edgeCount = 0;
+  for (let y = box.top; y <= box.bottom; y += 2) {
+    for (let x = box.left; x <= box.right; x += 2) {
+      const index = (y * band.width + x) * 4;
+      if (band.data[index + 3] < 128 || isSheet(band.data, index)) continue;
+      const across = vertical ? (x - box.left) / Math.max(1, box.w) : (y - box.top) / Math.max(1, box.h);
+      const luma = (band.data[index] + band.data[index + 1] + band.data[index + 2]) / 3;
+      if (across > 0.34 && across < 0.66) {
+        midCount += 1;
+        if (luma < 88) darkMid += 1;
+      } else if (across < 0.2 || across > 0.8) {
+        edgeCount += 1;
+        if (luma > 118) brightEdge += 1;
+      }
+    }
+  }
+  return midCount > 10 && edgeCount > 8 && darkMid / midCount > 0.45 && brightEdge / edgeCount > 0.42;
+}
+
 function bandTwoTone(
   data: Uint8ClampedArray,
   width: number,
@@ -6132,6 +6197,7 @@ function meshHeadShellHex(data: Uint8ClampedArray, width: number, height: number
  */
 function keepRoundMesh(design: WatchDesign, front: (CanvasImageSource & { width: number; height: number }) | null) {
   if (!front) return false;
+  if (design.bracelet?.columns === 3 || twoToneLinkBand(front) || blackCenterLinkBand(front)) return false;
   if (!(frontMeshBand(front) || fullWidthDarkBand(front))) return false;
   const read = sampleImage(front);
   const measuredCase = caseCircle(read.data, read.width, read.height);

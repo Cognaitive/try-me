@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { HandFrame, Landmark } from "./types";
 import { landmarkToScene } from "./videoMapping";
 
@@ -127,6 +128,7 @@ export class WatchRenderer {
   private debugLateralLen = 0;
   private debugAutoNudge = 0;
   private debugWristWidth = 0;
+  private arEnvMap: THREE.Texture | null = null;
 
   constructor(canvas: HTMLCanvasElement, width: number, height: number, isMobile: boolean) {
     this.width = width;
@@ -169,6 +171,26 @@ export class WatchRenderer {
     this.scene.add(this.debugLandmarks);
   }
 
+  /** Built watches are cloned out of another WebGL context; give them a fresh env map here. */
+  private refreshBuiltMaterials(model: THREE.Object3D) {
+    if (!this.arEnvMap) {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      this.arEnvMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      pmrem.dispose();
+    }
+    model.traverse((child) => {
+      if (!(child instanceof THREE.Mesh)) return;
+      const mats = Array.isArray(child.material) ? child.material : [child.material];
+      mats.forEach((m) => {
+        if (!m || !("isMeshStandardMaterial" in m) || !(m as THREE.MeshStandardMaterial).isMeshStandardMaterial) return;
+        const std = m as THREE.MeshStandardMaterial;
+        std.envMap = this.arEnvMap;
+        if (std.map) std.map.colorSpace = THREE.SRGBColorSpace;
+        std.needsUpdate = true;
+      });
+    });
+  }
+
   async loadModel(url: string): Promise<void> {
     const loader = new GLTFLoader();
     const gltf = await loader.loadAsync(url);
@@ -190,6 +212,7 @@ export class WatchRenderer {
 
   /** The watch built from the uploaded photos, fitted so the strap wraps the wrist. */
   placeBuiltWatch(model: THREE.Object3D): void {
+    this.refreshBuiltMaterials(model);
     this.placeModel(model, "built");
   }
 
@@ -755,6 +778,8 @@ export class WatchRenderer {
   }
 
   dispose() {
+    this.arEnvMap?.dispose();
+    this.arEnvMap = null;
     this.renderer.dispose();
     this.scene.traverse((object) => {
       if (object instanceof THREE.Mesh) {

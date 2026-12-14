@@ -3,8 +3,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { RoundedBox, useTexture } from "@react-three/drei";
 import * as THREE from "three";
-import { emptyDesign, isFlutedSteelDress, isRoundLeatherChrono, readWatchDesign, WATCH_JOIN, type BraceletBuild, type ClaspKind, type LugStyle, type WatchDesign } from "@/components/tryme/watchDesign";
-import { createEngravingMaps, getBrushedMetalMaps, type EngravingMaps } from "@/components/tryme/watchStudio";
+import { emptyDesign, isBeringCeramicBracelet, isFlutedSteelDress, isRoundLeatherChrono, readWatchDesign, WATCH_JOIN, type BraceletBuild, type ClaspKind, type LugStyle, type WatchDesign } from "@/components/tryme/watchDesign";
+import { createEngravingMaps, getBrushedMetalMaps, paintBeringGlobeCasebackPlate, type EngravingMaps } from "@/components/tryme/watchStudio";
 import { BAND_MEET, CASE_JOIN, CASE_SIDE, CHRONO_SIDE, CLASP_CLEARANCE, CLASP_LOCK, CLASP_MEET, CLASP_PLATE_Z, FACE_JOIN, FLUTE, MESH_PLATE, MESH_WEAVE, OVAL_MEET, SIMPLE_LOCK_Z, SQUARE_BAND, SQUARE_MESH_PROFILE, TONE_ROW } from "@/components/tryme/watchPhases";
 const TARGET_SIZE = 3.85;
 const CASE_W = 1.22;
@@ -21,9 +21,16 @@ export type WatchParts = {
   replayGlb?: string | null;
 };
 
-export function AssembledWatch({ parts }: { parts: WatchParts }) {
+export function AssembledWatch({
+  parts,
+  initialDesign = null,
+}: {
+  parts: WatchParts;
+  /** When set (AR bake), the first paint already matches readWatchDesign. */
+  initialDesign?: WatchDesign | null;
+}) {
   const group = useRef<THREE.Group>(null);
-  const design = useWatchDesign(parts);
+  const design = useWatchDesign(parts, initialDesign);
   // Match this one warm case / black woven band / blue cabochon model before
   // applying its closer rear plate and clasp fit. Other square chronographs
   // retain their existing geometry and clearances.
@@ -180,7 +187,7 @@ export function AssembledWatch({ parts }: { parts: WatchParts }) {
               from={braceletCurve(1, mouth.ry, design.bracelet.columns, square, Boolean(design.bracelet.rails)).getPointAt(flutedDressFit ? 1 : 0.98)}
               to={braceletCurve(-1, mouth.ry, design.bracelet.columns, square, Boolean(design.bracelet.rails)).getPointAt(flutedDressFit ? 1 : 0.98)}
               cover={[...linkCover(1, mouth.ry, design.bracelet.columns, square, Boolean(design.bracelet.rails)), ...linkCover(-1, mouth.ry, design.bracelet.columns, square, Boolean(design.bracelet.rails))]}
-              kind={joinKind(flutedDressFit ? "deployant" : design.clasp)}
+              kind={joinKind(flutedDressFit ? "deployant" : design.clasp, true)}
               face={design.claspFace}
               pushers={design.claspPushers}
               leather={design.leather}
@@ -190,6 +197,7 @@ export function AssembledWatch({ parts }: { parts: WatchParts }) {
               modeledSquareChrono={design.squareChrono}
               modelSpecificLockFit={alexandreChristieFit}
               flutedDressFit={flutedDressFit}
+              caseMetal={design.metal}
             />
           </>
         ) : (
@@ -226,9 +234,9 @@ function bumpBakeDesignGen() {
   w.__TRYME_DESIGN_GEN = (w.__TRYME_DESIGN_GEN ?? 0) + 1;
 }
 
-function useWatchDesign(parts: WatchParts) {
+function useWatchDesign(parts: WatchParts, initial: WatchDesign | null = null) {
   const { front, back, side, strip } = parts;
-  const [design, setDesign] = useState<WatchDesign>(emptyDesign);
+  const [design, setDesign] = useState<WatchDesign>(initial ?? emptyDesign());
   useEffect(() => {
     let cancel = false;
     readWatchDesign(front, back, side, strip)
@@ -276,8 +284,9 @@ function useWatchDesign(parts: WatchParts) {
   return design;
 }
 
-function joinKind(clasp: ClaspKind): "mesh" | "links" | "buckle" | "butterfly" | "hook" {
+function joinKind(clasp: ClaspKind, linkBracelet = false): "mesh" | "links" | "buckle" | "butterfly" | "hook" {
   if (clasp === "tang") return "buckle";
+  if (clasp === "safety" && linkBracelet) return "links";
   if (clasp === "safety") return "mesh";
   if (clasp === "butterfly") return "butterfly";
   if (clasp === "hook") return "hook";
@@ -570,6 +579,10 @@ function RoundCase({
         <CalvinKleinCaseback z={CASE_SIDE.back + CASE_SIDE.casebackLift} />
       ) : leatherWarmBack ? (
         <CalvinKleinLeatherCaseback z={CASE_SIDE.back + CASE_SIDE.casebackLift} />
+      ) : isBeringCeramicBracelet(design) && casebackMap ? (
+        <PhotoInsetCaseback map={casebackMap} metal={design.metal} outerR={outerR} relief={casebackRelief} />
+      ) : isBeringCeramicBracelet(design) ? (
+        <BeringGlobeCaseback z={CASE_SIDE.back + CASE_SIDE.casebackLift} shellColor={design.metal} />
       ) : casebackMap && !meshBand ? (
         flutedSteelBand ? (
           <group position={[0, 0, -0.22 + CASE_SIDE.casebackLift]}>
@@ -613,6 +626,12 @@ function RoundCase({
           outerR={outerR}
           relief={casebackRelief}
           tintedShell={Boolean(tintedMetal(design.metal) || design.caseBandSplit)}
+        />
+      ) : meshBand && beringMeshDressBack(design) ? (
+        <BeringGlobeCaseback
+          z={CASE_SIDE.back + CASE_SIDE.casebackLift}
+          shellColor={design.metal}
+          tintedShell={Boolean(design.caseBandSplit || tintedMetal(design.metal))}
         />
       ) : meshBand ? (
         <MeshDressCaseback
@@ -1771,6 +1790,62 @@ function PhotoInsetCaseback({
       </mesh>
       <mesh position={[0, 0, 0.007]}>
         <circleGeometry args={[disc * 0.972, 96]} />
+        <EngravedMetalMaterial map={map} relief={relief} side={THREE.DoubleSide} />
+      </mesh>
+    </group>
+  );
+}
+
+function beringMeshDressBack(design: WatchDesign) {
+  return (
+    !design.bracelet &&
+    !design.leather &&
+    !design.squareChrono &&
+    (tintedMetal(design.metal) || isBlueMeshSteel(design.metal) || isCoolGreyMeshSteel(design.bandColor))
+  );
+}
+
+/** BERING polar globe disc with rim specs and vertical wordmark (ceramic link + mesh dress). */
+function BeringGlobeCaseback({ z, shellColor, tintedShell = false }: { z: number; shellColor: string; tintedShell?: boolean }) {
+  const { map, relief } = useMemo(() => {
+    const plate = paintBeringGlobeCasebackPlate();
+    const texture = new THREE.CanvasTexture(plate);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.needsUpdate = true;
+  return { map: texture, relief: createEngravingMaps(plate) };
+  }, []);
+  useEffect(
+    () => () => {
+      map.dispose();
+      relief?.bumpMap.dispose();
+      relief?.roughnessMap.dispose();
+    },
+    [map, relief],
+  );
+  const disc = CASE_SIDE.caseback;
+  const shellFinish = {
+    color: shellColor,
+    metalness: tintedShell ? 0.64 : 0.76,
+    roughness: tintedShell ? 0.22 : 0.24,
+    envMapIntensity: tintedShell ? 0.34 : 0.28,
+    side: THREE.DoubleSide as THREE.Side,
+  };
+  return (
+    <group position={[0, 0, z]} rotation={[0, Math.PI, 0]}>
+      <mesh>
+        <circleGeometry args={[CASE_SIDE.backRim, 96]} />
+        <meshStandardMaterial {...shellFinish} />
+      </mesh>
+      <mesh position={[0, 0, 0.003]}>
+        <ringGeometry args={[disc * 1.004, CASE_SIDE.backRim * 0.984, 96]} />
+        <meshStandardMaterial {...shellFinish} color={shiftHex(shellColor, -14)} />
+      </mesh>
+      <mesh position={[0, 0, 0.006]}>
+        <ringGeometry args={[disc * 0.974, disc * 1.006, 96]} />
+        <meshStandardMaterial color="#9ea4aa" metalness={0.82} roughness={0.26} envMapIntensity={0.3} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh position={[0, 0, 0.009]}>
+        <circleGeometry args={[disc * 0.974, 96]} />
         <EngravedMetalMaterial map={map} relief={relief} side={THREE.DoubleSide} />
       </mesh>
     </group>
@@ -3985,9 +4060,28 @@ function ClaspShape({
 
   if (kind === "mesh" && !modeledSquareChrono) {
     if (isPaleGoldMesh(metal)) return <CalvinKleinMeshLock width={width} metal={metal} />;
-    const lockMetal =
-      caseMetal && (tintedMetal(caseMetal) || warmMetal(caseMetal)) && !nearColorHex(caseMetal, metal, 28) ? caseMetal : metal;
-    return <BeringMeshLock width={width} metal={lockMetal} />;
+    if (claspMap && face) {
+      const plateW = width * 0.92;
+      const plateH = Math.min(0.38, Math.max(0.3, width * 0.42));
+      return (
+        <FoldLock
+          width={plateW}
+          height={plateH}
+          metal={metal}
+          map={claspMap}
+          plateZ={CLASP_PLATE_Z.mesh}
+          meetStrap
+          modeledSquareChrono={false}
+        />
+      );
+    }
+    const procedural =
+      meshDressLock || meshDressClasp(metal, caseMetal, meshDressLock) || roundMeshLock(metal, caseMetal);
+    if (procedural) {
+      const lockMetal =
+        caseMetal && (tintedMetal(caseMetal) || warmMetal(caseMetal)) && !nearColorHex(caseMetal, metal, 28) ? caseMetal : metal;
+      return <BeringMeshLock width={width} metal={lockMetal} />;
+    }
   }
 
   if (kind === "mesh") {
