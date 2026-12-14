@@ -280,11 +280,8 @@ function blueDialHex(hex: string) {
 
 export function greyDressCasebackWatch(design: WatchDesign) {
   if (design.kind !== "round" || design.leather || design.beringGlobeCaseback) return false;
-  return Boolean(
-    usesModeledTwoToneCaseback(design) ||
-      isFlutedSteelDress(design) ||
-      (design.bracelet && design.caseback),
-  );
+  if (casebackHasEngraving(design.caseback)) return false;
+  return Boolean(usesModeledTwoToneCaseback(design) || isFlutedSteelDress(design));
 }
 
 /** Integrated steel + black ceramic 3-link bracelet with the polar globe caseback. */
@@ -1311,9 +1308,7 @@ export async function readWatchDesign(
     }
   }
 
-  if (!design.bracelet && !design.leather && !design.squareChrono && front && (frontMeshBand(front) || fullWidthDarkBand(front))) {
-    design.caseback = null;
-  }
+  // Mesh builds keep a cropped steel disc from the Back photo. Do not wipe it for a generic modeled plate.
   promoteRoundDressIfSquareMisread(design, front);
   finalizeSquareChronoDial(design, front);
   design.modeledDressCaseback = Boolean(
@@ -1336,7 +1331,6 @@ export async function readWatchDesign(
     const plate = pickRoundCasebackPhoto(back, read, head, false);
     if (plate && !isHollowCrop(plate)) design.caseback = seatOnSteel(plate);
   }
-  if (design.kind === "round" && design.bracelet && design.caseback) design.modeledDressCaseback = true;
   const ckCasualPhotoSignature = Boolean(
     front &&
       design.kind === "round" &&

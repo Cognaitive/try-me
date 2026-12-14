@@ -523,7 +523,7 @@ function RoundCase({
   const casebackMap = useCanvasMap(design.caseback);
   const casebackRelief = useEngravingMaps(design.caseback);
   const greyDressPlate =
-    greyDressCasebackWatch(design) || flutedDressFit || Boolean(casebackMap && design.bracelet && !meshBand);
+    !casebackMap && (greyDressCasebackWatch(design) || flutedDressFit);
   const hollowDressBack = greyDressPlate;
   const wideDressBack = flutedSteelBand || hollowDressBack;
   const dressCasebackZ = wideDressBack ? -0.22 + CASE_SIDE.casebackLift : CASE_SIDE.back + CASE_SIDE.casebackLift;
@@ -666,25 +666,19 @@ function RoundCase({
           brandCenter={modeledTwoToneBack}
           waterRatingBar={modeledTwoToneBack ? 5 : 10}
         />
-      ) : casebackMap && !meshBand ? (
-        chrono && design.leather ? (
+      ) : casebackMap ? (
+        chrono && design.leather && !meshBand ? (
           <PhotoInsetCaseback map={casebackMap} metal={design.metal} outerR={outerR} relief={casebackRelief} />
+        ) : meshBand ? (
+          <PhotoInsetCaseback
+            map={casebackMap}
+            metal={design.metal}
+            outerR={outerR}
+            relief={casebackRelief}
+            tintedShell={warmGoldMesh || tintedMetal(design.metal) || warmMetal(design.metal)}
+          />
         ) : (
-          <group position={[0, 0, dressCasebackZ]}>
-            <mesh>
-              <circleGeometry args={[CASE_SIDE.backRim, 72]} />
-              <meshStandardMaterial
-                color={tintedMetal(design.metal) ? "#d8dde3" : design.metal}
-                metalness={0.78}
-                roughness={0.2}
-                envMapIntensity={0.28}
-              />
-            </mesh>
-            <mesh position={[0, 0, 0.004]} rotation={[0, Math.PI, 0]}>
-              <circleGeometry args={[CASE_SIDE.caseback * 0.94, 96]} />
-              <EngravedMetalMaterial map={casebackMap} relief={casebackRelief} />
-            </mesh>
-          </group>
+          <PhotoInsetCaseback map={casebackMap} metal={design.metal} outerR={outerR} relief={casebackRelief} />
         )
       ) : meshBand && beringMeshDressBack(design) ? (
         <BeringGlobeCaseback
@@ -700,7 +694,7 @@ function RoundCase({
           shellColor={design.metal}
           twoTone={Boolean(design.caseBandSplit || tintedMetal(design.metal))}
         />
-      ) : design.kind === "round" && design.bracelet && !meshBand && !design.leather ? (
+      ) : design.kind === "round" && design.bracelet && !meshBand && !design.leather && (modeledTwoToneBack || flutedSteelBand) ? (
         <FlutedDressCaseback z={dressCasebackZ} color={design.metal} brandCenter={modeledTwoToneBack} waterRatingBar={5} />
       ) : (
         <mesh position={[0, 0, dressCasebackZ]} renderOrder={2}>
