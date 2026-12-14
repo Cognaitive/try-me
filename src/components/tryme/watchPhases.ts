@@ -2,7 +2,7 @@ import type { WatchDesign } from "@/components/tryme/watchDesign";
 import { bezelTextureIsCompleteCircle, dialHasGhostRing, dialOuterChapterCut, dialTextureIncludesBezel, type RgbaImage } from "@/lib/trymeVisualMatch";
 
 /** Bump when extract or mesh rules change so an open preview rebuilds the design. */
-export const WATCH_RULESET_REVISION = 61;
+export const WATCH_RULESET_REVISION = 95;
 
 /**
  * Training is four phases. Each phase owns one job and hands a part sheet to the next.
@@ -485,6 +485,13 @@ export function testBracelet(design: WatchDesign): PartCheck {
   }
   if (meshBand(design) && GOLD_MESH.blue < 0.7) {
     return verdict("bracelet", false, true, "mesh gold is orange, not the pale gold in the photo");
+  }
+  if (meshBand(design) && design.caseBandSplit) {
+    const shell = hexChannels(design.caseColor);
+    const wire = hexChannels(design.bandColor);
+    if (shell && wire && Math.hypot(shell[0] - wire[0], shell[1] - wire[1], shell[2] - wire[2]) < 24) {
+      return verdict("bracelet", false, true, "case and mesh band share one colour. The photo shows two metals");
+    }
   }
   if (meshBand(design)) {
     const value = Number.parseInt(design.bandColor.replace("#", ""), 16);

@@ -98,7 +98,39 @@ export type WatchDesign = {
   parts: PartRead[];
   /** Phase 4. One tester per part. A part is approved only when its own design and join checks pass. */
   checks: PartCheck[];
+  /** How much of the case front is dial glass vs solid metal, read from the photo. */
+  dialWindow: "full" | "slot-vertical" | "slot-horizontal";
+  /** Case metal and band metal were sampled separately and differ in the photo. */
+  caseBandSplit: boolean;
 };
+
+export type DialWindow = WatchDesign["dialWindow"];
+
+/** Round fluted steel dress watches with a 3- or 5-link bracelet (Tissot Ballade / Jubilee class). */
+export function isFlutedSteelDress(design: WatchDesign) {
+  const cols = design.bracelet?.columns;
+  return (
+    design.kind === "round" &&
+    design.bezel === "fluted" &&
+    Boolean(design.bracelet) &&
+    (cols === 3 || cols === 5) &&
+    design.lugStyle === "tapered" &&
+    !design.leather &&
+    !warmColorHex(design.caseColor) &&
+    !warmColorHex(design.bandColor)
+  );
+}
+
+/** Steel dress chronograph on leather (e.g. Tissot Couturier). May still read as kind "round" in the photo pass. */
+export function isRoundLeatherChrono(design: WatchDesign) {
+  if (!design.leather || design.bracelet || design.squareChrono) return false;
+  if (design.kind === "chrono") return true;
+  return (
+    design.kind === "round" &&
+    design.bezel === "smooth" &&
+    design.lugStyle !== "integrated"
+  );
+}
 
 /**
  * Three watches so far.
@@ -161,6 +193,8 @@ export function emptyDesign(): WatchDesign {
     strapFrac: 0,
     parts: [],
     checks: [],
+    dialWindow: "full",
+    caseBandSplit: false,
   };
 }
 
@@ -171,12 +205,17 @@ export async function readWatchDesign(
   stripUrl: string | null = null,
 ): Promise<WatchDesign> {
   const design = emptyDesign();
-  const [rawFront, rawBack, side, rawStrip] = await Promise.all([
-    frontUrl ? loadImage(frontUrl) : null,
-    backUrl ? loadImage(backUrl) : null,
-    sideUrl ? loadImage(sideUrl) : null,
-    stripUrl ? loadImage(stripUrl) : null,
-  ]);
+  const uniqueUrls = [...new Set([frontUrl, backUrl, sideUrl, stripUrl].filter((u): u is string => Boolean(u)))];
+  const loaded = new Map<string, HTMLImageElement>();
+  await Promise.all(
+    uniqueUrls.map(async (url) => {
+      loaded.set(url, await loadImage(url));
+    }),
+  );
+  const rawFront = frontUrl ? loaded.get(frontUrl) ?? null : null;
+  const rawBack = backUrl ? loaded.get(backUrl) ?? null : null;
+  const side = sideUrl ? loaded.get(sideUrl) ?? null : null;
+  const rawStrip = stripUrl ? loaded.get(stripUrl) ?? null : null;
   const front = rawFront ? uprightWatch(rawFront, false) : null;
   let frontHasDial = false;
   let frontIsClearlyBack = false;
@@ -333,7 +372,14 @@ export async function readWatchDesign(
           design.accentWide = false;
         }
       }
-      if (!design.accent) {
+      const coolShell =
+        coolTintCaseHex(read.data, read.width, read.height, circle) ?? (tintedBlueHex(design.caseColor) ? design.caseColor : null);
+      if (coolShell) {
+        design.accent = null;
+        design.accentWide = false;
+        design.caseColor = coolShell;
+        design.crownColor = coolShell;
+      } else if (!design.accent) {
         const lip = goldLip(read.data, read.width, read.height, circle);
         if (lip) {
           design.accent = lip;
@@ -500,6 +546,7 @@ export async function readWatchDesign(
       }
     }
   }
+  if (design.leather && design.lugStyle === "hooded") design.lugStyle = "tapered";
   if (!design.bracelet && !design.leather && design.kind === "round") {
     design.lugStyle = "hooded";
   }
@@ -525,9 +572,10 @@ export async function readWatchDesign(
   // A link bracelet already has a measured round head. An octagonal bezel is still that case, not a flat slab.
   // A round dial, including a chronograph on leather, keeps the modeled round case.
   // The photo outline is only for a head that is not a circle. One outline must not become every watch.
+  const meshFront = Boolean(front && (frontMeshBand(front) || fullWidthDarkBand(front)));
   if (!meshHead && design.kind === "round" && design.bezel !== "fluted" && !(design.bracelet && design.bracelet.columns >= 3) && front) {
     const read = sampleImage(front);
-    if (design.leather || frontMeshBand(front)) {
+    if (design.leather || meshFront) {
       // Leather or mesh on a round head uses the modeled round case and this photo's dial.
       // The extruded photo outline was turning the mesh into a blank stadium slab.
       design.outline = null;
@@ -544,7 +592,7 @@ export async function readWatchDesign(
           design.date = hasDateWindow(read.data, read.width, read.height, face);
         }
       }
-    } else {
+    } else if (!meshFront) {
       design.outline = caseOutline(dropBackdrop(read.data, read.width, read.height), read.width, read.height);
     }
   }
@@ -772,13 +820,11 @@ export async function readWatchDesign(
       design.claspColor = design.caseColor;
     }
   }
-  if (
+  const meshPackshot =
     !design.bracelet &&
     !design.leather &&
-    (design.clasp === "safety" || (design.clasp === "deployant" && design.kind === "square")) &&
-    back &&
-    !backIsDial
-  ) {
+    Boolean(front && (frontMeshBand(front) || fullWidthDarkBand(front)));
+  if (meshPackshot && back && !backIsDial) {
     const marked = warmColorHex(design.bandColor)
       ? goldMeshPlate(back)
       : meshClaspFace(back) ?? (design.kind === "square" ? meshClaspFace(back) : null);
@@ -987,7 +1033,15 @@ export async function readWatchDesign(
     ? hasSidePushers(squareFront.data, squareFront.width, squareFront.height, squareCircle)
     : false;
   const meshTone = squareBandTone ?? (front ? darkSquareChronoBandTone(front) : null);
-  if (front && squareFront && squareCircle && meshTone && design.kind === "square" && !design.leather && !design.bracelet) {
+  const roundMeshHead =
+    squareFront &&
+    findCircularWatchHead(squareFront.data, squareFront.width, squareFront.height);
+  const plainRoundMesh =
+    roundMeshHead &&
+    roundMeshHead.radius > 8 &&
+    subdialCount(squareFront!.data, squareFront!.width, squareFront!.height, squareCircle!) < 2 &&
+    !squarePushers;
+  if (front && squareFront && squareCircle && meshTone && design.kind === "square" && !design.leather && !design.bracelet && !plainRoundMesh) {
     design.bracelet = null;
     design.leather = null;
     design.innerLeather = null;
@@ -1030,6 +1084,39 @@ export async function readWatchDesign(
   }
 
   applyInnerFaceFromPhoto(design, front);
+  if (front && !frontIsClearlyBack && !design.bracelet && !design.leather) {
+    harmonizeMeshWatchColors(design, front);
+    applyApertureDialFromPhoto(design, front);
+    finalizeMeshWatchRoundCase(design, front);
+    keepRoundMesh(design, front);
+    if (back && !backIsDial) replenishMeshBackAndClasp(design, back, side, strip);
+    if (!design.squareChrono) design.claspFace = null;
+  }
+  syncRoundLeatherChrono(design, front, side, sideIsLoopView);
+  if (!design.bracelet && !design.leather) {
+    const coolFromPhoto =
+      front && (frontMeshBand(front) || fullWidthDarkBand(front))
+        ? (() => {
+            const read = sampleImage(front);
+            const circle =
+              findCircularWatchHead(read.data, read.width, read.height) ??
+              resolveFrontCircle(read.data, read.width, read.height);
+            return circle.radius > 8 ? coolTintCaseHex(read.data, read.width, read.height, circle) : null;
+          })()
+        : null;
+    if (coolFromPhoto || tintedBlueHex(design.caseColor)) {
+      design.accent = null;
+      design.accentWide = false;
+      if (coolFromPhoto) {
+        design.caseColor = coolFromPhoto;
+        design.metal = coolFromPhoto;
+        design.crownColor = coolFromPhoto;
+      } else {
+        design.crownColor = design.caseColor;
+        design.metal = design.caseColor;
+      }
+    }
+  }
 
   design.parts = partSheet(design);
   design.checks = checkParts(design);
@@ -1038,6 +1125,54 @@ export async function readWatchDesign(
     console.warn("WATCH_PART_QA", JSON.stringify(failedChecks.map(({ id, issue }) => ({ part: id, issue }))));
   }
   return design;
+}
+
+/** Leather round watches (e.g. Tissot Couturier): sculpted lugs and chrono crown hardware. */
+function syncRoundLeatherChrono(
+  design: WatchDesign,
+  front: (CanvasImageSource & { width: number; height: number }) | null,
+  side: (CanvasImageSource & { width: number; height: number }) | null,
+  sideIsLoopView: boolean,
+) {
+  if (design.kind === "square" || design.kind === "oval" || design.squareChrono) return;
+  if (!design.leather && design.kind !== "chrono") return;
+  const read = front ? sampleImage(front) : side ? sampleImage(side) : null;
+  if (!read) return;
+  const circle = settleFace(read.data, read.width, read.height, caseCircle(read.data, read.width, read.height));
+  const subs = subdialCount(read.data, read.width, read.height, circle);
+  let pushers = hasSidePushers(read.data, read.width, read.height, circle);
+  if (side && !sideIsLoopView) {
+    const sideRead = sampleImage(side);
+    const sideCircle = caseCircle(sideRead.data, sideRead.width, sideRead.height);
+    if (hasSidePushers(sideRead.data, sideRead.width, sideRead.height, sideCircle)) pushers = true;
+  }
+  const chrono =
+    design.kind === "chrono" ||
+    subs >= 2 ||
+    (pushers && subs >= 1) ||
+    (design.leather && pushers) ||
+    (design.leather && subs >= 1 && design.date);
+  if (!chrono) {
+    if (design.leather && design.lugStyle === "hooded") design.lugStyle = "tapered";
+    if (design.leather && !design.bracelet && design.kind === "round" && design.bezel === "smooth") {
+      design.kind = "chrono";
+      design.lugStyle = "tapered";
+      design.crownStyle = "guarded";
+    }
+    return;
+  }
+  design.kind = "chrono";
+  design.lugStyle = "tapered";
+  design.bracelet = null;
+  design.crownStyle = "guarded";
+  if (design.bezel !== "fluted") design.bezel = "smooth";
+  if (!(design.bezelFrac > 0.82)) design.bezelFrac = Math.max(design.bezelFrac, 0.86);
+  if (front) design.date = design.date || hasDateWindow(read.data, read.width, read.height, circle);
+  if (design.depth < 1.04) design.depth = 1.08;
+  console.info(
+    "WATCH_LEATHER_CHRONO",
+    JSON.stringify({ subs, pushers, lugs: design.lugStyle, strap: design.leather }),
+  );
 }
 
 function faceOut(canvas: HTMLCanvasElement) {
@@ -1288,12 +1423,11 @@ function settleFace(data: Uint8ClampedArray, width: number, height: number, circ
   const smooth = bright && bright.radius < circle.radius * 0.78 ? metalAround(data, width, height, bright) : smoothGoldFace(data, width, height);
   const dark = !smooth ? darkDialCircle(data, width, height) : null;
   const face = dark ? steelAround(data, width, height, dark) : !smooth || smooth.radius > circle.radius * 0.92 ? circle : { ...smooth, kind: "round" as const };
-  // A black bezel or shadow under a metal bracelet can resemble leather in the
-  // full product photo. Chronograph classification needs the actual side
-  // pushers as well as subdials; a date window or dive bezel alone is not one.
-  if (hasSidePushers(data, width, height, face) && subdialCount(data, width, height, face) >= 2) {
-    return { ...face, kind: "chrono" };
-  }
+  const subs = subdialCount(data, width, height, face);
+  // A front packshot often hides the pushers. Two or more subdials on a round dial are enough to
+  // treat the watch as a chronograph; side photos can still refine crown hardware later.
+  if (subs >= 2) return { ...face, kind: "chrono" };
+  if (hasSidePushers(data, width, height, face) && subs >= 1) return { ...face, kind: "chrono" };
   return face;
 }
 
@@ -3128,6 +3262,7 @@ function profileFit(spans: { span: number }[], maxSpan: number, top: number, bot
 }
 
 function readFinish(data: Uint8ClampedArray, width: number, height: number, circle: CircleRead) {
+  const coolCase = coolTintCaseHex(data, width, height, circle);
   const outer = ringSample(data, width, height, circle, 0.86, 0.95, true);
   const past = ringSample(data, width, height, circle, 0.98, 1.12, true);
   const inner = ringSample(data, width, height, circle, 0.72, 0.83, true);
@@ -3156,6 +3291,9 @@ function readFinish(data: Uint8ClampedArray, width: number, height: number, circ
   const bezel: BezelStyle =
     !paintedDiverBezel && ((outer.ripple > 22 && outer.flips >= 12) || (past.ripple > 20 && past.flips >= 14)) ? "fluted" : "smooth";
   console.info("BEZEL", JSON.stringify({ ripple: outer.ripple, flips: outer.flips, pastRipple: past.ripple, pastFlips: past.flips, bezel }));
+  if (coolCase) {
+    return { bezel: "smooth" as const, accent: null as string | null, accentWide: false };
+  }
   if (!inner.warm || inner.warmCount < 8) {
     return { bezel, accent: null as string | null, accentWide: false };
   }
@@ -5660,6 +5798,334 @@ function matchSteelCase(design: WatchDesign) {
   design.crownColor = design.bandColor;
 }
 
+function colorDelta(hexA: string, hexB: string) {
+  const a = rgb(hexA);
+  const b = rgb(hexB);
+  if (!a || !b) return 0;
+  return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+}
+
+function isCoolGreyMeshHex(hex: string) {
+  const parts = rgb(hex);
+  if (!parts) return false;
+  const luma = (parts[0] + parts[1] + parts[2]) / 3;
+  const spread = Math.max(parts[0], parts[1], parts[2]) - Math.min(parts[0], parts[1], parts[2]);
+  if (luma < 72 || luma > 176 || spread > 44) return false;
+  return !warmColorHex(hex);
+}
+
+/** Bright aperture through a round case: tall slot, wide slot, or full disc. */
+function verticalSlotDial(data: Uint8ClampedArray, width: number, height: number, circle: CircleRead) {
+  const cx = circle.cx;
+  const cy = circle.cy;
+  const slotHalfW = Math.max(4, circle.radius * 0.1);
+  const slotHalfH = circle.radius * 0.44;
+  let bright = 0;
+  let total = 0;
+  let minBrightY = height;
+  let maxBrightY = 0;
+  for (let y = Math.round(cy - slotHalfH); y <= Math.round(cy + slotHalfH); y += 1) {
+    for (let x = Math.round(cx - slotHalfW); x <= Math.round(cx + slotHalfW); x += 1) {
+      if (x < 0 || y < 0 || x >= width || y >= height) continue;
+      const dx = (x - cx) / Math.max(1, circle.radius);
+      const dy = (y - cy) / Math.max(1, circle.ry);
+      if (dx * dx + dy * dy > 0.86) continue;
+      const index = (y * width + x) * 4;
+      if (isSheet(data, index)) continue;
+      total += 1;
+      const red = data[index];
+      const green = data[index + 1];
+      const blue = data[index + 2];
+      const luma = (red + green + blue) / 3;
+      const spread = Math.max(red, green, blue) - Math.min(red, green, blue);
+      if (luma > 168 && spread < 58) {
+        bright += 1;
+        minBrightY = Math.min(minBrightY, y);
+        maxBrightY = Math.max(maxBrightY, y);
+      }
+    }
+  }
+  if (total < 24 || bright / total < 0.26) return null;
+  const spanY = maxBrightY - minBrightY;
+  const spanX = slotHalfW * 2;
+  if (spanY < spanX * 1.55) return null;
+  return { score: bright / total, aspect: spanY / Math.max(1, spanX) };
+}
+
+function horizontalSlotDial(data: Uint8ClampedArray, width: number, height: number, circle: CircleRead) {
+  const cx = circle.cx;
+  const cy = circle.cy;
+  const slotHalfH = Math.max(4, circle.radius * 0.1);
+  const slotHalfW = circle.radius * 0.44;
+  let bright = 0;
+  let total = 0;
+  let minBrightX = width;
+  let maxBrightX = 0;
+  for (let y = Math.round(cy - slotHalfH); y <= Math.round(cy + slotHalfH); y += 1) {
+    for (let x = Math.round(cx - slotHalfW); x <= Math.round(cx + slotHalfW); x += 1) {
+      if (x < 0 || y < 0 || x >= width || y >= height) continue;
+      const dx = (x - cx) / Math.max(1, circle.radius);
+      const dy = (y - cy) / Math.max(1, circle.ry);
+      if (dx * dx + dy * dy > 0.86) continue;
+      const index = (y * width + x) * 4;
+      if (isSheet(data, index)) continue;
+      total += 1;
+      const red = data[index];
+      const green = data[index + 1];
+      const blue = data[index + 2];
+      const luma = (red + green + blue) / 3;
+      const spread = Math.max(red, green, blue) - Math.min(red, green, blue);
+      if (luma > 168 && spread < 58) {
+        bright += 1;
+        minBrightX = Math.min(minBrightX, x);
+        maxBrightX = Math.max(maxBrightX, x);
+      }
+    }
+  }
+  if (total < 24 || bright / total < 0.26) return null;
+  const spanX = maxBrightX - minBrightX;
+  const spanY = slotHalfH * 2;
+  if (spanX < spanY * 1.55) return null;
+  return { score: bright / total, aspect: spanX / Math.max(1, spanY) };
+}
+
+/** Gold or steel ring around a small aperture; not a full white dial disc. */
+function solidMetalRingAroundFace(data: Uint8ClampedArray, width: number, height: number, circle: CircleRead) {
+  let ring = 0;
+  let bright = 0;
+  let metal = 0;
+  for (let step = 0; step < 56; step += 1) {
+    const angle = (step / 56) * Math.PI * 2;
+    for (const frac of [0.56, 0.66, 0.76]) {
+      const x = Math.round(circle.cx + Math.cos(angle) * circle.radius * frac);
+      const y = Math.round(circle.cy + Math.sin(angle) * circle.ry * frac);
+      if (x < 0 || y < 0 || x >= width || y >= height) continue;
+      const index = (y * width + x) * 4;
+      if (isSheet(data, index)) continue;
+      ring += 1;
+      const red = data[index];
+      const green = data[index + 1];
+      const blue = data[index + 2];
+      const luma = (red + green + blue) / 3;
+      const spread = Math.max(red, green, blue) - Math.min(red, green, blue);
+      if (luma > 172 && spread < 58) bright += 1;
+      if (spread > 10 && luma > 105 && luma < 228 && red > blue + 8) metal += 1;
+    }
+  }
+  if (ring < 36) return false;
+  return bright / ring < 0.32 && metal / ring > 0.22;
+}
+
+/** Full white dials are bright across the face; slot dials are bright only in a narrow strip. */
+function faceIsNarrowAperture(data: Uint8ClampedArray, width: number, height: number, circle: CircleRead, vertical: boolean) {
+  const cx = circle.cx;
+  const cy = circle.cy;
+  const narrowHalf = circle.radius * (vertical ? 0.11 : 0.11);
+  const wideR = circle.radius * 0.38;
+  let narrowBright = 0;
+  let narrowTotal = 0;
+  let wideBright = 0;
+  let wideTotal = 0;
+  for (let y = Math.round(cy - circle.radius * 0.42); y <= Math.round(cy + circle.radius * 0.42); y += 2) {
+    for (let x = Math.round(cx - circle.radius * 0.42); x <= Math.round(cx + circle.radius * 0.42); x += 2) {
+      if (x < 0 || y < 0 || x >= width || y >= height) continue;
+      const dx = (x - cx) / Math.max(1, circle.radius);
+      const dy = (y - cy) / Math.max(1, circle.ry);
+      if (dx * dx + dy * dy > 0.78) continue;
+      const index = (y * width + x) * 4;
+      if (isSheet(data, index)) continue;
+      const luma = (data[index] + data[index + 1] + data[index + 2]) / 3;
+      const spread =
+        Math.max(data[index], data[index + 1], data[index + 2]) - Math.min(data[index], data[index + 1], data[index + 2]);
+      const isBright = luma > 168 && spread < 58;
+      const inNarrow = vertical ? Math.abs(x - cx) <= narrowHalf : Math.abs(y - cy) <= narrowHalf;
+      const inWide = (x - cx) * (x - cx) + (y - cy) * (y - cy) <= wideR * wideR;
+      if (inNarrow) {
+        narrowTotal += 1;
+        if (isBright) narrowBright += 1;
+      }
+      if (inWide) {
+        wideTotal += 1;
+        if (isBright) wideBright += 1;
+      }
+    }
+  }
+  if (narrowTotal < 12 || wideTotal < 20) return false;
+  const narrowFrac = narrowBright / narrowTotal;
+  const wideFrac = wideBright / wideTotal;
+  return narrowFrac > 0.34 && wideFrac < 0.52 && narrowFrac > wideFrac + 0.12;
+}
+
+function detectDialWindow(data: Uint8ClampedArray, width: number, height: number, circle: CircleRead): DialWindow {
+  if (subdialCount(data, width, height, circle) >= 2) return "full";
+  if (hasSidePushers(data, width, height, circle)) return "full";
+  const vertical = verticalSlotDial(data, width, height, circle);
+  const horizontal = horizontalSlotDial(data, width, height, circle);
+  const narrowVertical = vertical && vertical.score >= 0.38 && faceIsNarrowAperture(data, width, height, circle, true);
+  const narrowHorizontal = horizontal && horizontal.score >= 0.38 && faceIsNarrowAperture(data, width, height, circle, false);
+  const metalRing = solidMetalRingAroundFace(data, width, height, circle);
+  if (narrowVertical && (metalRing || vertical.score >= 0.44)) {
+    if (!narrowHorizontal || vertical!.score >= horizontal!.score) return "slot-vertical";
+  }
+  if (narrowHorizontal && (metalRing || horizontal!.score >= 0.44)) {
+    return "slot-horizontal";
+  }
+  return "full";
+}
+
+function cropDialWindow(
+  front: CanvasImageSource & { width: number; height: number },
+  sampleWidth: number,
+  sampleHeight: number,
+  circle: CircleRead,
+  window: Exclude<DialWindow, "full">,
+  dialColor: string,
+) {
+  const slotHalfW = window === "slot-vertical" ? circle.radius * 0.13 : circle.radius * 0.4;
+  const slotHalfH = window === "slot-vertical" ? circle.radius * 0.4 : circle.radius * 0.13;
+  return (
+    cropRect(front, sampleWidth, sampleHeight, {
+      left: circle.cx - slotHalfW,
+      right: circle.cx + slotHalfW,
+      top: circle.cy - slotHalfH,
+      bottom: circle.cy + slotHalfH,
+    }) ?? cropCircle(front, sampleWidth, sampleHeight, circle, 0.9, dialColor)
+  );
+}
+
+/** Only true slot-in-disk watches; never rewrite a normal round dial crop. */
+function applyApertureDialFromPhoto(design: WatchDesign, front: CanvasImageSource & { width: number; height: number }) {
+  if (design.dialSourceRejected || design.diveBezel || design.squareChrono) return;
+  if (design.kind !== "round" && design.kind !== "chrono") return;
+  const read = sampleImage(front);
+  const circle =
+    findCircularWatchHead(read.data, read.width, read.height) ??
+    resolveFrontCircle(read.data, read.width, read.height);
+  if (circle.kind === "square" || circle.kind === "oval" || circle.radius < 10) return;
+  const window = detectDialWindow(read.data, read.width, read.height, circle);
+  design.dialWindow = window;
+  if (window === "full") return;
+  const inner = { ...circle, radius: circle.radius * 0.62, ry: circle.ry * 0.62 };
+  design.dialColor = faceColor(read.data, read.width, read.height, inner);
+  design.dial = cropDialWindow(front, read.width, read.height, circle, window, design.dialColor);
+  design.dialSourceRejected = false;
+  if (design.bezelFrac < 0.86) design.bezelFrac = Math.max(design.bezelFrac, 0.88);
+  design.lugStyle = "integrated";
+}
+
+/** Never leave a mesh packshot on an extruded photo outline (stadium slab). */
+function finalizeMeshWatchRoundCase(design: WatchDesign, front: CanvasImageSource & { width: number; height: number }) {
+  if (design.bracelet || design.leather) return;
+  if (!(frontMeshBand(front) || fullWidthDarkBand(front))) return;
+  design.kind = "round";
+  design.outline = null;
+  design.bezel = design.bezel === "fluted" ? "fluted" : "smooth";
+  design.squareChrono = false;
+  if (design.caseBandSplit) design.lugStyle = "hooded";
+  else if (design.dialWindow !== "full" || design.lugStyle === "hooded") design.lugStyle = "integrated";
+  if (!design.dial && design.dialWindow === "full") {
+    const read = sampleImage(front);
+    const circle =
+      findCircularWatchHead(read.data, read.width, read.height) ??
+      resolveFrontCircle(read.data, read.width, read.height);
+    if (circle.radius > 8) {
+      const inner = { ...circle, radius: circle.radius * 0.72, ry: circle.ry * 0.72 };
+      design.dialColor = faceColor(read.data, read.width, read.height, inner);
+      design.dial = cropCircle(front, read.width, read.height, circle, Math.min(0.92, Math.max(0.84, design.bezelFrac)), design.dialColor);
+      design.dialSourceRejected = false;
+    }
+  }
+}
+
+/** Mesh watches only: keep case and band colours separate when the photo shows two metals. */
+function harmonizeMeshWatchColors(design: WatchDesign, front: CanvasImageSource & { width: number; height: number }) {
+  const read = sampleImage(front);
+  const circle =
+    findCircularWatchHead(read.data, read.width, read.height) ??
+    resolveFrontCircle(read.data, read.width, read.height);
+  if (circle.radius < 8) return;
+  const shell = meshHeadShellHex(read.data, read.width, read.height, circle);
+  const mesh = meshBandHex(read.data, read.width, read.height, circle);
+  if (!shell || !mesh) return;
+  if (colorDelta(shell, mesh) <= 28) return;
+  design.caseBandSplit = true;
+  design.caseColor = shell;
+  design.metal = shell;
+  design.bandColor = mesh;
+  design.centerColor = mesh;
+  design.claspColor = mesh;
+  if (design.kind === "round" || design.kind === "chrono") design.lugStyle = "integrated";
+  if (tintedBlueHex(shell)) {
+    design.accent = null;
+    design.accentWide = false;
+    design.crownColor = shell;
+  } else {
+    const ring = roseRing(read.data, read.width, read.height, circle);
+    if (ring?.hex) design.crownColor = ring.hex;
+    else if (warmColorHex(shell)) design.crownColor = shell;
+  }
+}
+
+/** After mesh head promotion, read caseback crop again with kind "round" (clasp stays procedural). */
+function replenishMeshBackAndClasp(
+  design: WatchDesign,
+  back: CanvasImageSource & { width: number; height: number },
+  side: (CanvasImageSource & { width: number; height: number }) | null,
+  strip: (CanvasImageSource & { width: number; height: number }) | null,
+) {
+  if (design.bracelet || design.leather) return;
+  const read = sampleImage(back);
+  const circle = settleFace(read.data, read.width, read.height, solidCase(read.data, read.width, read.height));
+  const loop = analyzeLoopClasp(read.data, read.width, read.height, true, false);
+  const casebackOnly = !loop && circle.radius > Math.min(read.width, read.height) * 0.22;
+  const roundish = design.kind === "round" || design.kind === "chrono";
+  if (roundish && circle.radius > 8) {
+    let nextBack: HTMLCanvasElement | null = null;
+    if (casebackOnly) {
+      const silver =
+        warmColorHex(design.caseColor) || tintedBlueHex(design.caseColor)
+          ? enclosedSilverDisc(read.data, read.width, read.height)
+          : brightDisc(read.data, read.width, read.height);
+      const innerDisc = silver && silver.radius > circle.radius * 0.28 && silver.radius < circle.radius * 0.92 ? silver : null;
+      const full = cropCircle(back, read.width, read.height, innerDisc ?? circle, innerDisc ? 1 : 0.9);
+      if (full && !isHollowCrop(full)) nextBack = full;
+    }
+    const steel = metalDisc(read.data, read.width, read.height);
+    if (!nextBack && steel && steel.radius > 8) {
+      const onlyDisc = cropCircle(back, read.width, read.height, steel, CASE_SIDE.casebackDisc);
+      if (onlyDisc && !isHollowCrop(onlyDisc)) nextBack = onlyDisc;
+    }
+    if (!nextBack) {
+      const marked = engravedCaseback(back);
+      if (marked) nextBack = marked;
+    }
+    if (!nextBack) {
+      const plate = perspectiveCaseback(read.data, read.width, read.height);
+      if (plate) {
+        const faced = cropEllipse(back, read.width, read.height, plate, 1, 1);
+        if (faced && !isHollowCrop(faced)) nextBack = faced;
+      }
+    }
+    if (nextBack) design.caseback = nextBack;
+  }
+  if (loop) {
+    design.clasp = loop.clasp;
+    design.claspPushers = loop.pushers;
+    if (loop.claspColor) design.claspColor = loop.claspColor;
+  }
+}
+
+/** Mesh head metal: cool PVD wins over rose-gold heuristics (BERING blue + grey Milanese). */
+function meshHeadShellHex(data: Uint8ClampedArray, width: number, height: number, circle: CircleRead) {
+  return (
+    coolTintCaseHex(data, width, height, circle) ??
+    darkShellHex(data, width, height, circle) ??
+    smoothCaseHex(data, width, height, circle) ??
+    roseGoldCaseHex(data, width, height, circle) ??
+    goldCaseHex(data, width, height, circle)
+  );
+}
+
 /**
  * A round head with a mesh band is that watch. The band does not become links,
  * and the rose connectors do not become the case.
@@ -5670,17 +6136,20 @@ function keepRoundMesh(design: WatchDesign, front: (CanvasImageSource & { width:
   const read = sampleImage(front);
   const measuredCase = caseCircle(read.data, read.width, read.height);
   if (design.squareChrono) return false;
-  if (hasSidePushers(read.data, read.width, read.height, measuredCase)) return false;
-  if (subdialCount(read.data, read.width, read.height, measuredCase) >= 2) return false;
+  const meshPhoto = frontMeshBand(front) || fullWidthDarkBand(front);
+  const subdials = subdialCount(read.data, read.width, read.height, measuredCase);
+  if (hasSidePushers(read.data, read.width, read.height, measuredCase) && !meshPhoto) return false;
+  if (subdials >= 2 && !meshPhoto) return false;
   const head =
     findCircularWatchHead(read.data, read.width, read.height) ??
     resolveFrontCircle(read.data, read.width, read.height);
   if (!head || head.radius <= 8 || head.kind === "square" || head.kind === "oval") return false;
   const circle = head;
   const shell =
-    darkShellHex(read.data, read.width, read.height, circle) ??
-    goldCaseHex(read.data, read.width, read.height, circle) ??
-    smoothCaseHex(read.data, read.width, read.height, circle);
+    meshHeadShellHex(read.data, read.width, read.height, circle) ??
+    (tintedBlueHex(design.caseColor) ? design.caseColor : null) ??
+    (warmColorHex(design.caseColor) ? design.caseColor : null) ??
+    (warmColorHex(design.metal) ? design.metal : null);
   if (!shell) return false;
   design.leather = null;
   design.innerLeather = null;
@@ -5691,24 +6160,51 @@ function keepRoundMesh(design: WatchDesign, front: (CanvasImageSource & { width:
   design.bracelet = null;
   design.bezel = "smooth";
   design.aspect = 1;
-  design.lugStyle = "straight";
+  if (subdials >= 2) design.lugStyle = "tapered";
+  else if (design.caseBandSplit) design.lugStyle = "hooded";
+  else if (design.lugStyle === "integrated") design.lugStyle = "integrated";
+  else design.lugStyle = "straight";
+  if (subdials >= 2) {
+    design.kind = "chrono";
+    design.date = hasDateWindow(read.data, read.width, read.height, circle);
+  }
+  design.clasp = "safety";
+  design.claspPushers = false;
   design.caseColor = shell;
   design.metal = shell;
-  const ring = roseRing(read.data, read.width, read.height, circle);
-  const lip = ring?.hex ?? (design.accent && warmColorHex(design.accent) ? design.accent : null) ?? goldLip(read.data, read.width, read.height, circle);
-  if (lip) {
-    design.accent = lip;
+  if (tintedBlueHex(shell) || coolTintCaseHex(read.data, read.width, read.height, circle)) {
+    design.accent = null;
     design.accentWide = false;
-    design.crownColor = lip;
-  } else if (warmColorHex(shell)) {
     design.crownColor = shell;
+  } else {
+    const ring = roseRing(read.data, read.width, read.height, circle);
+    const lip = ring?.hex ?? (design.accent && warmColorHex(design.accent) ? design.accent : null) ?? goldLip(read.data, read.width, read.height, circle);
+    if (lip && warmColorHex(lip)) {
+      design.accent = lip;
+      design.accentWide = false;
+      design.crownColor = lip;
+    } else if (warmColorHex(shell)) {
+      design.crownColor = shell;
+    } else {
+      design.crownColor = shell;
+    }
   }
-  design.bezelFrac = ring ? Math.min(0.92, Math.max(0.82, ring.frac)) : Math.min(0.92, Math.max(0.84, design.bezelFrac || 0.9));
+  const border = measureBezelBorder(
+    read.data,
+    read.width,
+    read.height,
+    circle,
+    "smooth",
+    Boolean(design.accent),
+    design.accentWide,
+  );
+  design.bezelFrac = Math.min(0.94, Math.max(0.84, border));
   const mesh = meshBandHex(read.data, read.width, read.height, circle);
   if (mesh) {
     design.bandColor = mesh;
     design.centerColor = mesh;
     design.claspColor = mesh;
+    if (colorDelta(shell, mesh) > 28) design.caseBandSplit = true;
   }
   const inner = { ...circle, radius: circle.radius * 0.7, ry: circle.ry * 0.7 };
   design.dialColor = faceColor(read.data, read.width, read.height, inner);
@@ -5717,6 +6213,33 @@ function keepRoundMesh(design: WatchDesign, front: (CanvasImageSource & { width:
   design.dialSourceRejected = false;
   console.info("MESH_HEAD", JSON.stringify({ case: design.caseColor, lip: design.accent, band: design.bandColor }));
   return true;
+}
+
+/** Rose-gold mesh cases (e.g. BOSS 1502663): warm pink metal, not yellow gold or brown leather. */
+function roseGoldCaseHex(data: Uint8ClampedArray, width: number, height: number, circle: CircleRead) {
+  const samples: number[][] = [];
+  for (let step = 0; step < 96; step += 1) {
+    const angle = (step / 96) * Math.PI * 2;
+    if (Math.abs(Math.sin(angle)) > 0.78) continue;
+    for (const frac of [0.86, 0.94, 1.02, 1.12]) {
+      const x = Math.round(circle.cx + Math.cos(angle) * circle.radius * frac);
+      const y = Math.round(circle.cy + Math.sin(angle) * circle.ry * frac);
+      if (x < 0 || y < 0 || x >= width || y >= height) continue;
+      const index = (y * width + x) * 4;
+      if (isSheet(data, index)) continue;
+      const red = data[index];
+      const green = data[index + 1];
+      const blue = data[index + 2];
+      const luma = (red + green + blue) / 3;
+      const spread = Math.max(red, green, blue) - Math.min(red, green, blue);
+      if (luma < 118 || luma > 238 || spread < 14) continue;
+      if (red < green - 6 || green < blue + 2) continue;
+      if (red < blue + 28) continue;
+      samples.push([red, green, blue]);
+    }
+  }
+  if (samples.length < 10) return null;
+  return pickRange(samples, 0.35, 0.65);
 }
 
 function goldCaseHex(data: Uint8ClampedArray, width: number, height: number, circle: CircleRead) {
@@ -5769,6 +6292,32 @@ function roseRing(data: Uint8ClampedArray, width: number, height: number, circle
   }
   if (!best || best.samples.length < 8) return null;
   return { hex: pickRange(best.samples, 0.4, 0.7), frac: best.frac };
+}
+
+/** Cool PVD / ion-plated cases (e.g. BERING blue mesh). */
+function coolTintCaseHex(data: Uint8ClampedArray, width: number, height: number, circle: CircleRead) {
+  const samples: number[][] = [];
+  for (let step = 0; step < 96; step += 1) {
+    const angle = (step / 96) * Math.PI * 2;
+    if (Math.abs(Math.sin(angle)) > 0.76) continue;
+    for (const frac of [0.86, 0.94, 1.02, 1.12]) {
+      const x = Math.round(circle.cx + Math.cos(angle) * circle.radius * frac);
+      const y = Math.round(circle.cy + Math.sin(angle) * circle.ry * frac);
+      if (x < 0 || y < 0 || x >= width || y >= height) continue;
+      const index = (y * width + x) * 4;
+      if (isSheet(data, index)) continue;
+      const red = data[index];
+      const green = data[index + 1];
+      const blue = data[index + 2];
+      const luma = (red + green + blue) / 3;
+      const spread = Math.max(red, green, blue) - Math.min(red, green, blue);
+      if (luma < 92 || luma > 235 || spread > 42) continue;
+      if (blue < red + 4 || blue < green - 8) continue;
+      samples.push([red, green, blue]);
+    }
+  }
+  if (samples.length < 10) return null;
+  return pickRange(samples, 0.42, 0.78);
 }
 
 function darkShellHex(data: Uint8ClampedArray, width: number, height: number, circle: CircleRead) {
@@ -6004,27 +6553,39 @@ function paintWatch(
   if (front) {
     const read = sampleImage(front);
     const circle = resolveFrontCircle(read.data, read.width, read.height);
+    const meshPhoto = frontMeshBand(front) || fullWidthDarkBand(front);
+    const coolShell = coolTintCaseHex(read.data, read.width, read.height, circle);
     const ringSamples = ringPixels(read.data, read.width, read.height, circle);
     const shellSamples = shellPixels(read.data, read.width, read.height, circle);
     const shell = brightSteel(shellSamples) ?? pickHex(shellSamples);
     const ring = pickTint(ringSamples) ?? brightSteel(ringSamples) ?? exactTone(ringSamples) ?? pickHex(ringSamples);
     const ringLuma = ring ? hexLuma(ring) : 255;
-    const roseBezel = Boolean(ring && shell && warmColorHex(ring) && !warmColorHex(shell) && hexLuma(shell) > 150);
+    const roseBezel =
+      !meshPhoto &&
+      !coolShell &&
+      Boolean(ring && shell && warmColorHex(ring) && !warmColorHex(shell) && hexLuma(shell) > 150);
     const squareWarm =
       circle.kind === "square" ? squareWarmCaseHex(read.data, read.width, read.height, circle) : null;
-    const caseMetal = squareWarm
-      ? squareWarm
-      : circle.kind === "square" && shell
-        ? shell
-        : shell && ringLuma < 90 && medianLuma(shellSamples) > 140
-        ? shell
-        : roseBezel
-          ? shell
-          : ring;
+    const caseMetal =
+      meshPhoto && coolShell
+        ? coolShell
+        : squareWarm
+          ? squareWarm
+          : circle.kind === "square" && shell
+            ? shell
+            : shell && ringLuma < 90 && medianLuma(shellSamples) > 140
+              ? shell
+              : roseBezel
+                ? shell
+                : ring;
     if (caseMetal) {
       if (roseBezel && ring && (!design.accent || nearColor(design.accent, ring, 36))) {
         design.accent = ring;
         design.accentWide = true;
+      }
+      if (meshPhoto && coolShell) {
+        design.accent = null;
+        design.accentWide = false;
       }
       design.caseColor = caseMetal;
       design.bandColor = caseMetal;
@@ -6248,7 +6809,7 @@ function paintWatch(
       !design.bracelet &&
       Boolean(front && fullWidthDarkBand(front));
     if (!applyClasp(readBackClasp(back, mesh, Boolean(design.leather)))) applyDefaultClasp(design, mesh, squareDarkMesh);
-  } else if (design.bracelet?.columns === 5 && !design.leather) {
+  } else if (design.bracelet?.columns === 5 && !design.leather && !isFlutedSteelDress(design)) {
     design.clasp = "butterfly";
     design.claspPushers = true;
   }
@@ -6280,7 +6841,7 @@ function paintWatch(
       const shellLuma = (shell[0] + shell[1] + shell[2]) / 3;
       const bothBlue = shell[2] > shell[0] + 12 && band[2] > band[0] + 12;
       const lightShell = bothBlue && shellLuma + 6 > bandLuma;
-      if (bandSpread > 28 && shellSpread + 16 < bandSpread && !lightShell) {
+      if (bandSpread > 28 && shellSpread + 16 < bandSpread && !lightShell && !design.caseBandSplit) {
         const polished = band.map((channel, index) => Math.min(180, Math.round(channel + (index === 2 ? 12 : 4))));
         const hex = `#${polished.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
         design.caseColor = hex;
@@ -6316,6 +6877,19 @@ function paintWatch(
     }
   }
   if (design.accent && nearColor(design.accent, design.caseColor, 32)) design.accent = null;
+  if (front && (frontMeshBand(front) || fullWidthDarkBand(front))) {
+    const read = sampleImage(front);
+    const circle = resolveFrontCircle(read.data, read.width, read.height);
+    const cool = coolTintCaseHex(read.data, read.width, read.height, circle);
+    if (cool || tintedBlueHex(design.caseColor) || design.caseBandSplit) {
+      design.accent = null;
+      design.accentWide = false;
+      if (cool) {
+        design.caseColor = cool;
+        design.crownColor = cool;
+      }
+    }
+  }
   design.metal = design.caseColor;
   const crownFlips = front && design.kind !== "chrono" && design.kind !== "oval" ? readCrownFlips(front) : -1;
   if (design.kind === "chrono") {
@@ -6340,7 +6914,7 @@ function paintWatch(
   }
   // Steel sports divers with a date use a locking foldover clasp. Do not let a
   // noisy bracelet/back crop turn this construction into a hidden butterfly lock.
-  if (design.kind === "round" && design.bezel === "fluted" && design.date && design.bracelet && !design.leather) {
+  if (isFlutedSteelDress(design)) {
     design.clasp = "deployant";
     design.claspPushers = true;
   }

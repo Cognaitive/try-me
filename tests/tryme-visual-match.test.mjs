@@ -317,6 +317,42 @@ function pngChunk(type, data) {
   return Buffer.concat([length, typeBuf, data, crcBuf]);
 }
 
+test("fails when mesh case and band share one colour but the photo shows two metals", () => {
+  const photo = makeImage(80, 80, (x, y, width) => {
+    const cx = width / 2;
+    const cy = width / 2;
+    const d = Math.hypot(x - cx, y - cy) / (width * 0.38);
+    if (d < 0.62) return [28, 62, 118];
+    if (d < 1.02) return [120, 168, 210];
+    if (y > cy + width * 0.38 && Math.abs(x - cx) < width * 0.28) return [168, 172, 176];
+    return [250, 250, 250];
+  });
+  const result = matchWatchVisual({
+    photo,
+    render: photo,
+    design: {
+      kind: "round",
+      bezel: "smooth",
+      bezelFrac: 0.88,
+      lugStyle: "hooded",
+      depth: 1,
+      outline: false,
+      braceletColumns: 0,
+      braceletPitch: 0.22,
+      dialColor: "#1a3e76",
+      caseColor: "#a8acb0",
+      bandColor: "#a6aaae",
+      crownColor: "#a8acb0",
+      date: false,
+      diveBezel: false,
+      meshBand: true,
+      caseBandSplit: true,
+    },
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.faults.some((fault) => fault.id === "bracelet"), true);
+});
+
 test("decodes an 8-bit RGBA PNG data URL", () => {
   const width = 4;
   const height = 4;

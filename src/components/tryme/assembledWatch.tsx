@@ -3,9 +3,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { RoundedBox, useTexture } from "@react-three/drei";
 import * as THREE from "three";
-import { emptyDesign, readWatchDesign, WATCH_JOIN, type BraceletBuild, type ClaspKind, type LugStyle, type WatchDesign } from "@/components/tryme/watchDesign";
+import { emptyDesign, isFlutedSteelDress, isRoundLeatherChrono, readWatchDesign, WATCH_JOIN, type BraceletBuild, type ClaspKind, type LugStyle, type WatchDesign } from "@/components/tryme/watchDesign";
+import { createEngravingMaps, getBrushedMetalMaps, type EngravingMaps } from "@/components/tryme/watchStudio";
 import { BAND_MEET, CASE_JOIN, CASE_SIDE, CHRONO_SIDE, CLASP_CLEARANCE, CLASP_LOCK, CLASP_MEET, CLASP_PLATE_Z, FACE_JOIN, FLUTE, MESH_PLATE, MESH_WEAVE, OVAL_MEET, SIMPLE_LOCK_Z, SQUARE_BAND, SQUARE_MESH_PROFILE, TONE_ROW } from "@/components/tryme/watchPhases";
-
 const TARGET_SIZE = 3.85;
 const CASE_W = 1.22;
 const CASE_H = 1.46;
@@ -18,19 +18,20 @@ export type WatchParts = {
   back: string | null;
   side: string | null;
   strip: string | null;
+  replayGlb?: string | null;
 };
 
 export function AssembledWatch({ parts }: { parts: WatchParts }) {
   const group = useRef<THREE.Group>(null);
-  const design = useWatchDesign(parts.front, parts.back, parts.side, parts.strip);
+  const design = useWatchDesign(parts);
   // Match this one warm case / black woven band / blue cabochon model before
   // applying its closer rear plate and clasp fit. Other square chronographs
   // retain their existing geometry and clearances.
   const alexandreChristieFit = isAlexandreChristieSquareChronograph(design);
-  // Match the downloaded reference profile for the Tissot Ballade only.
-  // Its caseback and clasp get modeled geometry instead of oversized photo decals.
-  const tissotBalladeFit = isTissotBalladeThreeLink(design);
-  const chrono = design.kind === "chrono";
+  // Fluted steel dress watches (3- or 5-link): modeled caseback and deployant clasp.
+  const flutedDressFit = isFlutedSteelDress(design);
+  const leatherChrono = isRoundLeatherChrono(design);
+  const chrono = design.kind === "chrono" || leatherChrono;
   const round = design.kind === "round" || chrono;
   const oval = design.kind === "oval";
   const join = chrono ? WATCH_JOIN.chrono : oval ? WATCH_JOIN.oval : round ? WATCH_JOIN.round : WATCH_JOIN.square;
@@ -42,14 +43,21 @@ export function AssembledWatch({ parts }: { parts: WatchParts }) {
     Boolean(design.bracelet && design.bracelet.columns === 5) &&
     !warmMetal(design.centerColor) &&
     !ceramicCenter(design.centerColor, design.bandColor);
-  const lugStyle = president && (design.lugStyle === "hooded" || design.lugStyle === "tapered") ? "tapered" : design.lugStyle;
+  let lugStyle = president && (design.lugStyle === "hooded" || design.lugStyle === "tapered") ? "tapered" : design.lugStyle;
+  if (design.leather && lugStyle === "hooded") lugStyle = "tapered";
   // A detected silhouette is useful for ordinary cases. This chrono has a
   // fixed rounded-square shell, so don't let its outline mask replace its
   // modeled rear/caseback with a flat image plane.
   // The Ballade has a round case with separately modeled lugs. Its detected
   // photo outline can describe bracelet/case edges together, so do not let
   // that mask route it around the Ballade-specific caseback and clasp.
-  const custom = !design.squareChrono && !tissotBalladeFit && Boolean(design.outline && design.outline.length >= 12);
+  const meshOnly = !design.bracelet && !design.leather;
+  const slotDial = design.dialWindow === "slot-vertical" || design.dialWindow === "slot-horizontal";
+  const custom =
+    !meshOnly &&
+    !design.squareChrono &&
+    !flutedDressFit &&
+    Boolean(design.outline && design.outline.length >= 12);
   const square = !round && !oval;
   const squareH = design.squareChrono ? CASE_W * SQUARE_MESH_PROFILE.caseHeight : Math.max(1.2, Math.min(1.85, CASE_W * Math.max(1, design.aspect)));
   const ceramicBand = ceramicCenter(design.centerColor, design.bandColor) && design.bracelet?.columns === 3;
@@ -61,6 +69,7 @@ export function AssembledWatch({ parts }: { parts: WatchParts }) {
     !warmMetal(design.bandColor) &&
     !warmMetal(design.caseColor) &&
     isBlueDial(design.dialColor);
+  const integratedBandHood = calvinKleinTwoTone;
   const photoBand = design.strapFrac > 0.5 && design.strapFrac < 0.9 ? CASE_R * 2 * design.strapFrac : 0;
   const bandWidth = oval
     ? (photoBand ? Math.min(0.5, Math.max(0.4, photoBand * 0.74)) : 0.48)
@@ -98,16 +107,36 @@ export function AssembledWatch({ parts }: { parts: WatchParts }) {
     fit();
     const id = requestAnimationFrame(fit);
     return () => cancelAnimationFrame(id);
-  }, [parts.front, parts.back, parts.side, parts.strip, design.kind, design.depth, design.aspect, design.squareChrono]);
+  }, [parts, design.kind, design.depth, design.aspect, design.squareChrono]);
 
   return (
     <>
       <group ref={group}>
-        <group rotation={oval ? [0.16, -0.34, 0] : round ? [0.32, -0.46, 0] : [0.2, -0.4, 0]}>
+        <group
+          rotation={
+            design.squareChrono
+              ? [0.2, -0.4, 0]
+              : oval
+                ? [0.16, -0.34, 0]
+                : round
+                  ? [0.14, 0, 0]
+                  : [0.2, -0.4, 0]
+          }
+        >
         {custom ? (
           <SilhouetteCase design={design} />
         ) : round ? (
-          <RoundCase design={design} lugStyle={lugStyle} compactLugs={president || jubilee} meshBand={!design.bracelet && !design.leather} bandWidth={chrono && design.leather ? join.bandWidth : bandWidth} shortLugs={chrono && Boolean(design.leather)} calvinKlein={calvinKleinTwoTone} tissotBalladeFit={tissotBalladeFit} />
+          <RoundCase
+            design={design}
+            lugStyle={lugStyle}
+            compactLugs={president || jubilee}
+            meshBand={!design.bracelet && !design.leather}
+            bandWidth={chrono && design.leather ? join.bandWidth : bandWidth}
+            shortLugs={false}
+            calvinKlein={integratedBandHood}
+            slotDial={slotDial}
+            flutedDressFit={flutedDressFit}
+          />
         ) : oval ? (
           <OvalCase design={design} bandWidth={bandWidth} />
         ) : (
@@ -122,10 +151,10 @@ export function AssembledWatch({ parts }: { parts: WatchParts }) {
               metal={design.bandColor}
               center={design.centerColor}
               build={design.bracelet}
-              clasp={tissotBalladeFit ? "deployant" : design.clasp}
-              // The Ballade clasp is modeled. Do not reserve room for the
+              clasp={flutedDressFit ? "deployant" : design.clasp}
+              // The dress deployant clasp is modeled. Do not reserve room for the
               // photographed clasp decal; let its terminal links meet the lock.
-              hasClaspFace={Boolean(design.claspFace) && !tissotBalladeFit}
+              hasClaspFace={Boolean(design.claspFace) && !flutedDressFit}
               lugStyle={lugStyle}
               hugCase={oval}
               flatCase={square}
@@ -138,8 +167,8 @@ export function AssembledWatch({ parts }: { parts: WatchParts }) {
               metal={design.bandColor}
               center={design.centerColor}
               build={design.bracelet}
-              clasp={tissotBalladeFit ? "deployant" : design.clasp}
-              hasClaspFace={Boolean(design.claspFace) && !tissotBalladeFit}
+              clasp={flutedDressFit ? "deployant" : design.clasp}
+              hasClaspFace={Boolean(design.claspFace) && !flutedDressFit}
               lugStyle={lugStyle}
               hugCase={oval}
               flatCase={square}
@@ -148,10 +177,10 @@ export function AssembledWatch({ parts }: { parts: WatchParts }) {
             <StrapJoin
               metal={design.claspColor}
               width={square || lugStyle === "integrated" ? bandWidth : join.bandWidth}
-              from={braceletCurve(1, mouth.ry, design.bracelet.columns, square, Boolean(design.bracelet.rails)).getPointAt(tissotBalladeFit ? 1 : 0.98)}
-              to={braceletCurve(-1, mouth.ry, design.bracelet.columns, square, Boolean(design.bracelet.rails)).getPointAt(tissotBalladeFit ? 1 : 0.98)}
+              from={braceletCurve(1, mouth.ry, design.bracelet.columns, square, Boolean(design.bracelet.rails)).getPointAt(flutedDressFit ? 1 : 0.98)}
+              to={braceletCurve(-1, mouth.ry, design.bracelet.columns, square, Boolean(design.bracelet.rails)).getPointAt(flutedDressFit ? 1 : 0.98)}
               cover={[...linkCover(1, mouth.ry, design.bracelet.columns, square, Boolean(design.bracelet.rails)), ...linkCover(-1, mouth.ry, design.bracelet.columns, square, Boolean(design.bracelet.rails))]}
-              kind={joinKind(tissotBalladeFit ? "deployant" : design.clasp)}
+              kind={joinKind(flutedDressFit ? "deployant" : design.clasp)}
               face={design.claspFace}
               pushers={design.claspPushers}
               leather={design.leather}
@@ -160,7 +189,7 @@ export function AssembledWatch({ parts }: { parts: WatchParts }) {
               closureMetal={design.bandColor}
               modeledSquareChrono={design.squareChrono}
               modelSpecificLockFit={alexandreChristieFit}
-              tissotBalladeFit={tissotBalladeFit}
+              flutedDressFit={flutedDressFit}
             />
           </>
         ) : (
@@ -176,11 +205,13 @@ export function AssembledWatch({ parts }: { parts: WatchParts }) {
             pushers={design.claspPushers}
             face={design.claspFace}
             strap={design.strap}
+            chronoLeather={leatherChrono}
             meetCase={square}
             squareMeshMeet={square && design.squareChrono && !design.bracelet && !design.leather}
             modeledSquareChrono={design.squareChrono}
             modelSpecificLockFit={alexandreChristieFit}
             caseMetal={design.metal}
+            meshDressLock={meshOnly && (design.caseBandSplit || tintedMetal(design.metal))}
           />
         )}
       </group>
@@ -189,7 +220,14 @@ export function AssembledWatch({ parts }: { parts: WatchParts }) {
   );
 }
 
-function useWatchDesign(front: string | null, back: string | null, side: string | null, strip: string | null) {
+function bumpBakeDesignGen() {
+  if (typeof window === "undefined") return;
+  const w = window as Window & { __TRYME_DESIGN_GEN?: number };
+  w.__TRYME_DESIGN_GEN = (w.__TRYME_DESIGN_GEN ?? 0) + 1;
+}
+
+function useWatchDesign(parts: WatchParts) {
+  const { front, back, side, strip } = parts;
   const [design, setDesign] = useState<WatchDesign>(emptyDesign);
   useEffect(() => {
     let cancel = false;
@@ -222,10 +260,14 @@ function useWatchDesign(front: string | null, back: string | null, side: string 
             }),
           );
           setDesign(next);
+          bumpBakeDesignGen();
         }
       })
       .catch(() => {
-        if (!cancel) setDesign(emptyDesign());
+        if (!cancel) {
+          setDesign(emptyDesign());
+          bumpBakeDesignGen();
+        }
       });
     return () => {
       cancel = true;
@@ -250,6 +292,7 @@ function OvalCase({ design, bandWidth = WATCH_JOIN.oval.bandWidth }: { design: W
   const holeY = ry * Math.min(0.82, Math.max(0.48, design.ovalDialRy));
   const shell = useMemo(() => ovalShell(rx, ry, holeX, holeY, depth, bandWidth), [rx, ry, holeX, holeY, depth, bandWidth]);
   const casebackMap = useCanvasMap(design.caseback);
+  const casebackRelief = useEngravingMaps(design.caseback);
   useEffect(
     () => () => {
       shell.lip.dispose();
@@ -289,7 +332,7 @@ function OvalCase({ design, bandWidth = WATCH_JOIN.oval.bandWidth }: { design: W
         {casebackMap ? (
           <mesh position={[0, 0, -0.002]} rotation={[0, Math.PI, Math.PI]} scale={[rx * 0.9, ry * 0.9, 1]}>
             <circleGeometry args={[1, 80]} />
-            <meshBasicMaterial map={casebackMap} toneMapped={false} side={THREE.DoubleSide} />
+            <EngravedMetalMaterial map={casebackMap} relief={casebackRelief} side={THREE.DoubleSide} />
           </mesh>
         ) : null}
       </group>
@@ -402,7 +445,8 @@ function RoundCase({
   bandWidth,
   shortLugs = false,
   calvinKlein = false,
-  tissotBalladeFit = false,
+  slotDial = false,
+  flutedDressFit = false,
 }: {
   design: WatchDesign;
   lugStyle?: LugStyle;
@@ -411,34 +455,37 @@ function RoundCase({
   bandWidth?: number;
   shortLugs?: boolean;
   calvinKlein?: boolean;
-  tissotBalladeFit?: boolean;
+  slotDial?: boolean;
+  flutedDressFit?: boolean;
 }) {
   const flutedSteelBand =
     design.bezel === "fluted" &&
-    design.bracelet?.columns === 3 &&
+    (design.bracelet?.columns === 3 || design.bracelet?.columns === 5) &&
     !warmMetal(design.bandColor) &&
     !ceramicCenter(design.centerColor, design.bandColor) &&
     (lugStyle ?? design.lugStyle) === "tapered";
   const depth = design.depth;
   const polished = design.bezel === "smooth";
-  const chrono = design.kind === "chrono";
+  const chrono = design.kind === "chrono" || isRoundLeatherChrono(design);
   const outerR = CASE_R;
   const innerR = Math.min(0.71, Math.max(0.49, outerR * design.bezelFrac));
-  const accentOuterR = design.accent ? Math.min(outerR - 0.025, innerR + (design.accentWide ? 0.058 : 0.034)) : innerR;
+  const showAccent = Boolean(design.accent) && !meshBand;
+  const accentOuterR = showAccent ? Math.min(outerR - 0.025, innerR + (design.accentWide ? 0.058 : 0.034)) : innerR;
   const caseGeo = useMemo(() => latheProfile(caseProfile(polished, chrono, outerR, flutedSteelBand)), [polished, chrono, outerR, flutedSteelBand]);
   const crystalGeo = useMemo(() => latheProfile(crystalProfile(depth, innerR)), [depth, innerR]);
   const bezelGeo = useMemo(
     () =>
       polished
-        ? slopedSmoothBezel(accentOuterR, outerR, chrono)
+        ? slopedSmoothBezel(accentOuterR, outerR, chrono, meshBand)
         : slopedFlutedBezel(innerR, outerR + 0.008),
-    [polished, chrono, innerR, accentOuterR, outerR],
+    [polished, chrono, innerR, accentOuterR, outerR, meshBand],
   );
   const accentGeo = useMemo(
-    () => (design.accent ? slopedAccentRing(innerR, accentOuterR, design.accentWide) : null),
-    [design.accent, innerR, accentOuterR, design.accentWide],
+    () => (showAccent && design.accent ? slopedAccentRing(innerR, accentOuterR, design.accentWide) : null),
+    [showAccent, design.accent, innerR, accentOuterR, design.accentWide],
   );
   const casebackMap = useCanvasMap(design.caseback);
+  const casebackRelief = useEngravingMaps(design.caseback);
   const leatherWarmBack = Boolean(design.leather) && warmMetal(design.metal);
 
   useEffect(() => {
@@ -469,32 +516,52 @@ function RoundCase({
           <meshStandardMaterial color={design.metal} metalness={0.72} roughness={0.14} envMapIntensity={0.42} />
         )}
       </mesh>
-      {accentGeo && design.accent ? (
+      {design.bezelFace ? (
+        <BezelInsertRing
+          canvas={design.bezelFace}
+          innerR={innerR}
+          outerR={outerR * 0.968}
+          chrono={chrono}
+          z={lip}
+        />
+      ) : null}
+      {accentGeo && showAccent && design.accent ? (
         <mesh geometry={accentGeo} position={[0, 0, lip + (design.accentWide ? 0.012 : 0.016)]}>
           <Polished color={design.accent} />
         </mesh>
       ) : null}
-      <mesh position={[0, 0, lip + 0.016]} renderOrder={1}>
-        <circleGeometry args={[Math.max(0.46, innerR - 0.006), 72]} />
-        <meshBasicMaterial color={design.dialColor} />
-      </mesh>
+      {slotDial ? (
+        <mesh position={[0, 0, lip + 0.016]} renderOrder={1}>
+          <circleGeometry args={[Math.max(0.46, innerR - 0.006), 72]} />
+          <meshStandardMaterial color={design.metal} metalness={0.72} roughness={0.18} envMapIntensity={0.38} />
+        </mesh>
+      ) : (
+        <mesh position={[0, 0, lip + 0.016]} renderOrder={1}>
+          <circleGeometry args={[Math.max(0.46, innerR - 0.006), 72]} />
+          <meshBasicMaterial color={design.dialColor} />
+        </mesh>
+      )}
       <group position={[0, 0, lip + 0.02]}>
         <BuiltDial design={design} radius={Math.max(0.45, innerR - 0.012)} />
       </group>
       {/* Subtle inner rehaut wall connecting dial edge to crystal seat */}
       <mesh position={[0, 0, lip + 0.034]}>
         <ringGeometry args={[innerR - 0.004, innerR + 0.005, 80]} />
-        <meshStandardMaterial color={design.accent ?? design.metal} roughness={0.32} metalness={0.45} />
+        <meshStandardMaterial color={meshBand ? design.metal : (design.accent ?? design.metal)} roughness={0.32} metalness={0.45} />
       </mesh>
       <mesh geometry={crystalGeo} position={[0, 0, lip + 0.044]} rotation={[Math.PI / 2, 0, 0]} renderOrder={3}>
-        <meshStandardMaterial
-          color="#ffffff"
+        <meshPhysicalMaterial
+          color="#f5f9ff"
           transparent
-          opacity={0.035}
-          roughness={0.08}
-          metalness={0}
+          opacity={0.085}
+          roughness={0.04}
+          metalness={0.08}
+          ior={1.77}
+          reflectivity={0.95}
+          clearcoat={1}
+          clearcoatRoughness={0.04}
           depthWrite={false}
-          envMapIntensity={0.45}
+          envMapIntensity={1.15}
         />
       </mesh>
       {calvinKlein ? <CalvinKleinCaseHood z={0} metal={design.metal} bandWidth={bandWidth ?? WATCH_JOIN[design.kind].bandWidth} /> : null}
@@ -503,7 +570,7 @@ function RoundCase({
         <CalvinKleinCaseback z={CASE_SIDE.back + CASE_SIDE.casebackLift} />
       ) : leatherWarmBack ? (
         <CalvinKleinLeatherCaseback z={CASE_SIDE.back + CASE_SIDE.casebackLift} />
-      ) : casebackMap ? (
+      ) : casebackMap && !meshBand ? (
         flutedSteelBand ? (
           <group position={[0, 0, -0.22 + CASE_SIDE.casebackLift]}>
             <mesh rotation={[0, Math.PI, 0]}>
@@ -517,9 +584,11 @@ function RoundCase({
             </mesh>
             <mesh position={[0, 0, -0.001]} rotation={[0, Math.PI, 0]}>
               <circleGeometry args={[0.692, 96]} />
-              <meshBasicMaterial map={casebackMap} toneMapped={false} />
+              <EngravedMetalMaterial map={casebackMap} relief={casebackRelief} />
             </mesh>
           </group>
+        ) : chrono && design.leather ? (
+          <PhotoInsetCaseback map={casebackMap} metal={design.metal} outerR={outerR} relief={casebackRelief} />
         ) : (
           <group position={[0, 0, CASE_SIDE.back + CASE_SIDE.casebackLift]}>
             <mesh>
@@ -531,14 +600,28 @@ function RoundCase({
                 envMapIntensity={0.28}
               />
             </mesh>
-            <mesh position={[0, 0, -0.001]} rotation={[0, Math.PI, 0]}>
+            <mesh position={[0, 0, 0.004]} rotation={[0, Math.PI, 0]}>
               <circleGeometry args={[CASE_SIDE.caseback, 96]} />
-              <meshBasicMaterial map={casebackMap} toneMapped={false} />
+              <EngravedMetalMaterial map={casebackMap} relief={casebackRelief} />
             </mesh>
           </group>
         )
-      ) : tissotBalladeFit ? (
-        <TissotBalladeCaseback z={CASE_SIDE.back + CASE_SIDE.casebackLift} color={design.metal} />
+      ) : meshBand && casebackMap ? (
+        <PhotoInsetCaseback
+          map={casebackMap}
+          metal={design.metal}
+          outerR={outerR}
+          relief={casebackRelief}
+          tintedShell={Boolean(tintedMetal(design.metal) || design.caseBandSplit)}
+        />
+      ) : meshBand ? (
+        <MeshDressCaseback
+          z={CASE_SIDE.back + CASE_SIDE.casebackLift}
+          shellColor={design.metal}
+          twoTone={Boolean(design.caseBandSplit || tintedMetal(design.metal))}
+        />
+      ) : flutedDressFit ? (
+        <FlutedDressCaseback z={CASE_SIDE.back + CASE_SIDE.casebackLift} color={design.metal} />
       ) : (
         <mesh position={[0, 0, (flutedSteelBand ? -0.22 : CASE_SIDE.back) + CASE_SIDE.casebackLift]} renderOrder={2}>
           <circleGeometry args={[outerR * (flutedSteelBand ? 0.942 : CASE_SIDE.flank), 72]} />
@@ -548,7 +631,7 @@ function RoundCase({
       <RoundLugs
         style={lugStyle ?? design.lugStyle}
         metal={design.metal}
-        bandWidth={bandWidth ?? WATCH_JOIN[design.kind].bandWidth}
+        bandWidth={bandWidth ?? WATCH_JOIN[chrono ? "chrono" : design.kind].bandWidth}
         compact={compactLugs}
         reach={meshBand}
         short={shortLugs}
@@ -556,7 +639,7 @@ function RoundCase({
         flutedSteel={flutedSteelBand}
       />
       {chrono ? (
-        <ChronoSide color={design.crownColor} face={design.crownFace} />
+        <ChronoSide color={design.crownColor} face={design.crownFace} guarded={design.crownStyle === "guarded"} />
       ) : (
         <>
           {design.crownStyle === "guarded" ? <CrownGuards x={outerR - 0.02} color={design.metal} /> : null}
@@ -639,6 +722,96 @@ function useCanvasMap(canvas: HTMLCanvasElement | null) {
   return map;
 }
 
+function useEngravingMaps(canvas: HTMLCanvasElement | null, repeat?: [number, number]): EngravingMaps | null {
+  const rx = repeat?.[0];
+  const ry = repeat?.[1];
+  const maps = useMemo(
+    () => (canvas ? createEngravingMaps(canvas, rx && ry ? [rx, ry] : undefined) : null),
+    [canvas, rx, ry],
+  );
+  useEffect(() => {
+    return () => {
+      maps?.bumpMap.dispose();
+      maps?.roughnessMap.dispose();
+    };
+  }, [maps]);
+  return maps;
+}
+
+function BezelInsertRing({
+  canvas,
+  innerR,
+  outerR,
+  chrono,
+  z,
+}: {
+  canvas: HTMLCanvasElement;
+  innerR: number;
+  outerR: number;
+  chrono: boolean;
+  z: number;
+}) {
+  const map = useCanvasMap(canvas);
+  const relief = useEngravingMaps(canvas);
+  const geometry = useMemo(() => {
+    const geo = new THREE.RingGeometry(innerR + 0.002, outerR, 96, 4);
+    const pos = geo.attributes.position;
+    const span = Math.max(0.01, outerR - innerR);
+    for (let i = 0; i < pos.count; i++) {
+      const r = Math.hypot(pos.getX(i), pos.getY(i));
+      const t = Math.max(0, Math.min(1, (r - innerR) / span));
+      const height = chrono
+        ? t < 0.25
+          ? 0.039
+          : 0.039 - ((t - 0.25) / 0.75) * 0.024
+        : t < 0.55
+          ? 0.038 - (t / 0.55) * 0.004
+          : 0.034 - ((t - 0.55) / 0.45) * 0.019;
+      pos.setZ(i, height);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  }, [innerR, outerR, chrono]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  if (!map) return null;
+  return (
+    <mesh geometry={geometry} position={[0, 0, z]}>
+      <meshStandardMaterial
+        map={map}
+        bumpMap={relief?.bumpMap}
+        bumpScale={0.008}
+        roughnessMap={relief?.roughnessMap}
+        roughness={0.28}
+        metalness={0.18}
+        envMapIntensity={0.75}
+      />
+    </mesh>
+  );
+}
+
+function EngravedMetalMaterial({
+  map,
+  relief,
+  side = THREE.FrontSide,
+}: {
+  map: THREE.Texture;
+  relief: EngravingMaps | null;
+  side?: THREE.Side;
+}) {
+  return (
+    <meshStandardMaterial
+      map={map}
+      bumpMap={relief?.bumpMap}
+      bumpScale={0.014}
+      roughnessMap={relief?.roughnessMap}
+      roughness={0.34}
+      metalness={0.32}
+      envMapIntensity={0.62}
+      side={side}
+    />
+  );
+}
+
 function caseProfile(polished: boolean, _chrono = false, outerR = 0.745, broadBack = false) {
   const back = broadBack ? -0.22 : CASE_SIDE.back;
   const flank = broadBack ? 0.942 : CASE_SIDE.flank;
@@ -682,7 +855,7 @@ function latheProfile(points: THREE.Vector2[]) {
   return geometry;
 }
 
-function slopedSmoothBezel(innerR: number, outerR: number, chrono: boolean) {
+function slopedSmoothBezel(innerR: number, outerR: number, chrono: boolean, slim = false) {
   const span = Math.max(0.02, outerR - innerR);
   const points = chrono
     ? [
@@ -692,13 +865,21 @@ function slopedSmoothBezel(innerR: number, outerR: number, chrono: boolean) {
         new THREE.Vector2(outerR, 0.01),
         new THREE.Vector2(outerR, -0.004),
       ]
-    : [
-        new THREE.Vector2(innerR, 0.016),
-        new THREE.Vector2(innerR + span * 0.08, 0.036),
-        new THREE.Vector2(innerR + span * 0.55, 0.032),
-        new THREE.Vector2(outerR, 0.012),
-        new THREE.Vector2(outerR, -0.004),
-      ];
+    : slim
+      ? [
+          new THREE.Vector2(innerR, 0.01),
+          new THREE.Vector2(innerR + span * 0.1, 0.022),
+          new THREE.Vector2(innerR + span * 0.62, 0.02),
+          new THREE.Vector2(outerR, 0.009),
+          new THREE.Vector2(outerR, -0.004),
+        ]
+      : [
+          new THREE.Vector2(innerR, 0.016),
+          new THREE.Vector2(innerR + span * 0.08, 0.036),
+          new THREE.Vector2(innerR + span * 0.55, 0.032),
+          new THREE.Vector2(outerR, 0.012),
+          new THREE.Vector2(outerR, -0.004),
+        ];
   const geo = new THREE.LatheGeometry(points.reverse(), 72);
   geo.rotateX(Math.PI / 2);
   geo.computeVertexNormals();
@@ -795,19 +976,6 @@ function isAlexandreChristieSquareChronograph(design: WatchDesign) {
     bandLuma < 96;
 }
 
-function isTissotBalladeThreeLink(design: WatchDesign) {
-  // Match the stable construction traits from the approved Ballade reference.
-  // Dial/date recognition is intentionally excluded: those image classifiers
-  // vary with crop and lighting, while the steel fluted 3-link profile is
-  // distinctive and avoids letting the generic photo decal replace the lock.
-  return design.kind === "round" &&
-    design.bezel === "fluted" &&
-    design.bracelet?.columns === 3 &&
-    design.lugStyle === "tapered" &&
-    !warmMetal(design.caseColor) &&
-    !warmMetal(design.bandColor);
-}
-
 function isBlueDial(color: string) {
   const value = Number.parseInt(color.replace("#", ""), 16);
   if (!Number.isFinite(value)) return false;
@@ -847,12 +1015,16 @@ function tintedMetal(color: string) {
 
 function Brushed({ color }: { color: string }) {
   const tinted = tintedMetal(color);
+  const grain = useMemo(() => getBrushedMetalMaps(), []);
   return (
     <meshStandardMaterial
       color={color}
-      metalness={tinted ? 0.5 : 0.7}
-      roughness={tinted ? 0.36 : 0.4}
-      envMapIntensity={tinted ? 0.1 : 0.28}
+      bumpMap={grain?.bumpMap}
+      bumpScale={0.004}
+      roughnessMap={grain?.roughnessMap}
+      metalness={tinted ? 0.52 : 0.72}
+      roughness={tinted ? 0.42 : 0.48}
+      envMapIntensity={tinted ? 0.14 : 0.34}
     />
   );
 }
@@ -954,12 +1126,13 @@ function scallopedCrown(teeth: number, outer: number, inner: number, depth: numb
   return geo;
 }
 
-function ChronoSide({ color, face }: { color: string; face: HTMLCanvasElement | null }) {
+function ChronoSide({ color, face, guarded = false }: { color: string; face: HTMLCanvasElement | null; guarded?: boolean }) {
   const z = 0.012;
   const seat = CASE_R - 0.012;
+  const showGuards = guarded || CHRONO_SIDE.guards;
   return (
     <group position={[0, 0, z]}>
-      {CHRONO_SIDE.guards ? (
+      {showGuards ? (
         <>
           <mesh rotation={[0, 0, 0.1]}>
             <torusGeometry args={[CASE_R * 0.9, 0.034, 12, 20, 0.28]} />
@@ -990,12 +1163,12 @@ function ChronoSide({ color, face }: { color: string; face: HTMLCanvasElement | 
 function FlatPusher({ angle, color, radius }: { angle: number; color: string; radius: number }) {
   return (
     <group position={[Math.cos(angle) * radius, Math.sin(angle) * radius, 0]} rotation={[0, 0, angle]}>
-      <mesh position={[0.02, 0, 0]} rotation={[0, 0, -Math.PI / 2]}>
-        <cylinderGeometry args={[0.018, 0.02, 0.026, 20]} />
+      <mesh position={[0.028, 0, 0]} rotation={[0, 0, -Math.PI / 2]}>
+        <cylinderGeometry args={[0.022, 0.026, 0.034, 20]} />
         <Polished color={color} />
       </mesh>
-      <mesh position={[0.036, 0, 0]} rotation={[0, 0, -Math.PI / 2]}>
-        <cylinderGeometry args={[0.022, 0.018, 0.01, 20]} />
+      <mesh position={[0.05, 0, 0]} rotation={[0, 0, -Math.PI / 2]}>
+        <cylinderGeometry args={[0.028, 0.022, 0.014, 20]} />
         <Polished color={color} />
       </mesh>
     </group>
@@ -1313,6 +1486,7 @@ function outlineReach(points: number[]) {
 function SilhouetteCase({ design }: { design: WatchDesign }) {
   const dialMap = useCanvasMap(design.dial);
   const casebackMap = useCanvasMap(design.caseback);
+  const casebackRelief = useEngravingMaps(design.caseback);
   const geo = useMemo(() => {
     const points = design.outline ?? [];
     const shape = new THREE.Shape();
@@ -1351,10 +1525,11 @@ function SilhouetteCase({ design }: { design: WatchDesign }) {
           <meshStandardMaterial color={design.dialColor} roughness={0.45} metalness={0.04} />
         )}
       </mesh>
+      {design.crownStyle === "guarded" ? <CrownGuards x={crownX - 0.02} color={color} /> : null}
       {casebackMap ? (
         <mesh position={[0, 0, -(CASE_D / 2 + 0.01)]} rotation={[0, Math.PI, 0]}>
           <circleGeometry args={[dialR * 0.92, 64]} />
-          <meshBasicMaterial map={casebackMap} toneMapped={false} />
+          <EngravedMetalMaterial map={casebackMap} relief={casebackRelief} />
         </mesh>
       ) : null}
       <RoundCrown x={crownX - 0.02} color={design.crownColor || color} accent={null} cabochon={design.cabochon} plain={design.crownStyle === "plain"} />
@@ -1367,6 +1542,7 @@ function SquareCase({ design, alexandreChristieFit }: { parts: WatchParts; desig
   const squareChrono = design.squareChrono;
   const dialMap = useCanvasMap(design.dial);
   const casebackMap = useCanvasMap(design.caseback);
+  const casebackRelief = useEngravingMaps(design.caseback);
   const roundDial = !squareChrono && design.bezelFrac > 0.35 && design.bezelFrac < 0.84;
   const dialR = (Math.min(CASE_W, caseH) / 2) * (roundDial ? design.bezelFrac : 0.7);
   const chronoBezel = design.squareChrono && roundDial;
@@ -1437,7 +1613,7 @@ function SquareCase({ design, alexandreChristieFit }: { parts: WatchParts; desig
       ) : casebackMap ? (
       <mesh position={[0, 0, -(CASE_D / 2 + 0.02)]} rotation={[0, Math.PI, 0]}>
           <planeGeometry args={[CASE_W * (squareChrono ? SQUARE_MESH_PROFILE.casebackFill : 0.62), caseH * (squareChrono ? SQUARE_MESH_PROFILE.casebackHeight : 0.62)]} />
-          <meshBasicMaterial map={casebackMap} toneMapped={false} />
+          <EngravedMetalMaterial map={casebackMap} relief={casebackRelief} />
         </mesh>
       ) : (
         <PlainFace z={-(CASE_D / 2 + 0.018)} color="#c8ccd0" flip w={CASE_W * 0.58} h={caseH * 0.58} />
@@ -1555,32 +1731,165 @@ function CasebackEngraving({ width, height, z }: { width: number; height: number
   );
 }
 
-/** Round photo caseback. The disc sits in the back rim at the case rear plane, not on a separate card. */
-function PhotoInsetCaseback({ map, metal, outerR }: { map: THREE.Texture; metal: string; outerR: number }) {
+/** Round photo caseback. The disc sits flush in the back rim at the case rear plane. */
+function PhotoInsetCaseback({
+  map,
+  metal,
+  outerR,
+  relief = null,
+  tintedShell = false,
+}: {
+  map: THREE.Texture;
+  metal: string;
+  outerR: number;
+  relief?: EngravingMaps | null;
+  tintedShell?: boolean;
+}) {
   const outerRim = outerR * CASE_SIDE.flank;
   const disc = CASE_SIDE.caseback;
-  const shell = tintedMetal(metal) ? "#d0d4da" : metal;
+  const shell = tintedShell || tintedMetal(metal) ? metal : metal;
+  const shellFinish = {
+    color: shell,
+    metalness: tintedShell || tintedMetal(metal) ? 0.66 : 0.78,
+    roughness: tintedShell || tintedMetal(metal) ? 0.2 : 0.22,
+    envMapIntensity: tintedShell || tintedMetal(metal) ? 0.34 : 0.26,
+    side: THREE.DoubleSide as THREE.Side,
+  };
   return (
-    <group position={[0, 0, CASE_SIDE.back]} rotation={[0, Math.PI, 0]}>
+    <group position={[0, 0, CASE_SIDE.back + CASE_SIDE.casebackLift]} rotation={[0, Math.PI, 0]}>
       <mesh>
         <circleGeometry args={[outerRim, 96]} />
-        <meshStandardMaterial color={shell} metalness={0.78} roughness={0.22} envMapIntensity={0.26} side={THREE.DoubleSide} />
+        <meshStandardMaterial {...shellFinish} />
       </mesh>
-      <mesh position={[0, 0, 0.003]}>
-        <ringGeometry args={[disc * 0.992, outerRim * 0.998, 96]} />
-        <meshStandardMaterial color={shell} metalness={0.74} roughness={0.26} side={THREE.DoubleSide} />
+      <mesh position={[0, 0, 0.002]}>
+        <ringGeometry args={[disc * 1.002, outerRim * 0.998, 96]} />
+        <meshStandardMaterial {...shellFinish} color={shiftHex(shell, -14)} />
       </mesh>
-      <mesh position={[0, 0, 0.005]}>
-        <circleGeometry args={[disc, 96]} />
-        <meshBasicMaterial map={map} toneMapped={false} side={THREE.DoubleSide} />
+      <mesh position={[0, 0, 0.004]}>
+        <ringGeometry args={[disc * 0.972, disc * 1.002, 96]} />
+        <meshStandardMaterial color="#9ea3a8" metalness={0.8} roughness={0.26} envMapIntensity={0.28} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh position={[0, 0, 0.007]}>
+        <circleGeometry args={[disc * 0.972, 96]} />
+        <EngravedMetalMaterial map={map} relief={relief} side={THREE.DoubleSide} />
       </mesh>
     </group>
   );
 }
 
+/** Modeled mesh caseback (blue shell + raised steel disc) when the back photo is missing. */
+function MeshDressCaseback({ z, shellColor, twoTone }: { z: number; shellColor: string; twoTone: boolean }) {
+  const [brushed, setBrushed] = useState<THREE.CanvasTexture | null>(null);
+  const [label, setLabel] = useState<THREE.CanvasTexture | null>(null);
+  useEffect(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1024;
+    canvas.height = 1024;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const center = 512;
+    const base = ctx.createRadialGradient(center, center, 8, center, center, 430);
+    base.addColorStop(0, "#d4d4d4");
+    base.addColorStop(0.55, "#c8c8c8");
+    base.addColorStop(1, "#b8b8b8");
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, 1024, 1024);
+    for (let i = 0; i < 72; i += 1) {
+      const angle = (i / 72) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(center + Math.cos(angle) * 24, center + Math.sin(angle) * 24);
+      ctx.lineTo(center + Math.cos(angle) * 418, center + Math.sin(angle) * 418);
+      ctx.strokeStyle = i % 3 === 0 ? "rgba(255,255,255,0.16)" : "rgba(30,30,30,0.1)";
+      ctx.lineWidth = i % 4 === 0 ? 4 : 2;
+      ctx.stroke();
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.needsUpdate = true;
+    setBrushed(texture);
+    return () => texture.dispose();
+  }, []);
+  useEffect(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1024;
+    canvas.height = 1024;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const center = 512;
+    ctx.clearRect(0, 0, 1024, 1024);
+    ctx.fillStyle = "rgba(42,46,50,0.86)";
+    ctx.font = "500 26px Arial";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const arcText = (text: string, radius: number, centerAngle: number) => {
+      const advances = [...text].map((character) => ctx.measureText(character).width);
+      let cursor = -advances.reduce((sum, advance) => sum + advance, 0) / 2;
+      for (let i = 0; i < text.length; i += 1) {
+        const advance = advances[i];
+        const angle = centerAngle + (cursor + advance / 2) / radius;
+        ctx.save();
+        ctx.translate(center + Math.cos(angle) * radius, center + Math.sin(angle) * radius);
+        ctx.rotate(angle + Math.PI / 2);
+        ctx.fillText(text[i], 0, 0);
+        ctx.restore();
+        cursor += advance;
+      }
+    };
+    arcText("STAINLESS STEEL", 392, -Math.PI / 4);
+    arcText("WATER RESISTANT 3 ATM", 392, (Math.PI * 3) / 4);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.needsUpdate = true;
+    setLabel(texture);
+    return () => texture.dispose();
+  }, []);
+  const shell = twoTone ? shellColor : "#a0a0a0";
+  const shellFinish = {
+    color: shell,
+    metalness: twoTone ? 0.64 : 0.5,
+    roughness: twoTone ? 0.2 : 0.32,
+    envMapIntensity: twoTone ? 0.34 : 0.2,
+    side: THREE.DoubleSide as THREE.Side,
+  };
+  const disc = CASE_SIDE.caseback;
+  return (
+    <group position={[0, 0, z]} rotation={[0, Math.PI, 0]}>
+      <mesh>
+        <circleGeometry args={[CASE_SIDE.backRim, 96]} />
+        <meshStandardMaterial {...shellFinish} />
+      </mesh>
+      <mesh position={[0, 0, 0.003]}>
+        <ringGeometry args={[disc * 1.008, CASE_SIDE.backRim * 0.982, 96]} />
+        <meshStandardMaterial {...shellFinish} color={shiftHex(shell, -16)} />
+      </mesh>
+      <mesh position={[0, 0, 0.006]}>
+        <ringGeometry args={[disc * 0.988, disc * 1.008, 96]} />
+        <meshStandardMaterial color="#8e9296" metalness={0.82} roughness={0.28} envMapIntensity={0.3} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh position={[0, 0, 0.008]}>
+        <circleGeometry args={[disc * 0.988, 96]} />
+        <meshStandardMaterial map={brushed ?? undefined} color={brushed ? "#ffffff" : "#c4c8cc"} metalness={0.76} roughness={0.28} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh position={[0, 0, 0.011]}>
+        <ringGeometry args={[disc * 0.84, disc * 0.9, 96]} />
+        <meshStandardMaterial color="#7a8086" metalness={0.84} roughness={0.24} envMapIntensity={0.32} side={THREE.DoubleSide} />
+      </mesh>
+      {label ? (
+        <mesh position={[0, 0, 0.013]}>
+          <circleGeometry args={[disc * 0.9, 96]} />
+          <meshBasicMaterial map={label} transparent toneMapped={false} depthWrite={false} side={THREE.DoubleSide} />
+        </mesh>
+      ) : null}
+    </group>
+  );
+}
+
 /** Brushed steel back with arc specs on the outer rim; the Back photo trains detection only. */
-/** Brushed steel Ballade back with engraved model text; the source photo is not pasted onto the case. */
-function TissotBalladeCaseback({ z, color }: { z: number; color: string }) {
+/** Brushed dress caseback with sapphire spec ring (no brand-specific engraving). */
+function FlutedDressCaseback({ z, color, shellColor = null }: { z: number; color: string; shellColor?: string | null }) {
+  const tintedShell = Boolean(shellColor);
+  const shell = shellColor ?? "#a0a0a0";
+  const shellStep = tintedShell ? shiftHex(shell, -18) : "#9b9b9b";
   const [engraving, setEngraving] = useState<THREE.CanvasTexture | null>(null);
   const [brushed, setBrushed] = useState<THREE.CanvasTexture | null>(null);
   useEffect(() => {
@@ -1647,41 +1956,40 @@ function TissotBalladeCaseback({ z, color }: { z: number; color: string }) {
     arcText("SAPPHIRE CRYSTAL", 458, (Math.PI * 5) / 4);
     arcText("STAINLESS STEEL", 458, -Math.PI / 4);
     arcText("WATER-RESISTANT 10bar (100m / 330ft)", 458, Math.PI / 2, true);
-    ctx.font = "500 36px Arial";
-    ctx.save();
-    ctx.translate(64, center);
-    ctx.rotate(-Math.PI / 2);
-    ctx.fillText("T156410 A", 0, 0);
-    ctx.restore();
-    ctx.save();
-    ctx.translate(960, center);
-    ctx.rotate(Math.PI / 2);
-    ctx.fillText("987 BVL 123", 0, 0);
-    ctx.restore();
-    ctx.fillStyle = "rgba(38,38,38,0.92)";
-    ctx.font = "600 72px Arial";
-    ctx.fillText("TISSOT", center, 62);
-    ctx.font = "600 46px Arial";
-    ctx.fillText("1853", center, 108);
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.needsUpdate = true;
     setEngraving(texture);
     return () => texture.dispose();
   }, []);
+  const shellFinish = {
+    color: shell,
+    metalness: tintedShell ? 0.64 : 0.5,
+    roughness: tintedShell ? 0.2 : 0.32,
+    envMapIntensity: tintedShell ? 0.34 : 0.2,
+    side: THREE.DoubleSide as THREE.Side,
+  };
   return (
     <group position={[0, 0, z]} rotation={[0, Math.PI, 0]}>
       <mesh>
         <circleGeometry args={[CASE_SIDE.backRim, 96]} />
-        <meshBasicMaterial color="#a0a0a0" toneMapped={false} side={THREE.DoubleSide} />
+        {tintedShell ? (
+          <meshStandardMaterial {...shellFinish} />
+        ) : (
+          <meshBasicMaterial color="#a0a0a0" toneMapped={false} side={THREE.DoubleSide} />
+        )}
       </mesh>
       <mesh position={[0, 0, 0.004]}>
         <ringGeometry args={[CASE_SIDE.caseback * 0.91, CASE_SIDE.backRim * 0.96, 96]} />
-        <meshBasicMaterial color="#9b9b9b" toneMapped={false} side={THREE.DoubleSide} />
+        {tintedShell ? (
+          <meshStandardMaterial {...shellFinish} color={shellStep} />
+        ) : (
+          <meshBasicMaterial color="#9b9b9b" toneMapped={false} side={THREE.DoubleSide} />
+        )}
       </mesh>
       <mesh position={[0, 0, 0.007]}>
         <ringGeometry args={[CASE_SIDE.caseback * 0.885, CASE_SIDE.caseback * 0.91, 96]} />
-        <meshBasicMaterial color="#858585" toneMapped={false} side={THREE.DoubleSide} />
+        <meshBasicMaterial color={tintedShell ? "#8a9098" : "#858585"} toneMapped={false} side={THREE.DoubleSide} />
       </mesh>
       <mesh position={[0, 0, 0.006]}>
         <circleGeometry args={[CASE_SIDE.caseback * 0.91, 96]} />
@@ -2028,7 +2336,8 @@ function BuiltDial({ design, radius = 0.62 }: { design: WatchDesign; radius?: nu
   const dialMap = useCanvasMap(design.dial);
   const burst = useSunburst(!dialMap && design.sunburst ? design.dialColor : null);
   const marker = markerInk(design.dialColor);
-  const chrono = design.kind === "chrono";
+  const chrono = design.kind === "chrono" || isRoundLeatherChrono(design);
+  const slot = design.dialWindow === "slot-vertical" || design.dialWindow === "slot-horizontal";
   useLayoutEffect(() => {
     if (!dialMap) return;
     dialMap.generateMipmaps = false;
@@ -2037,6 +2346,17 @@ function BuiltDial({ design, radius = 0.62 }: { design: WatchDesign; radius?: nu
     dialMap.anisotropy = 16;
     dialMap.needsUpdate = true;
   }, [dialMap]);
+  if (dialMap && slot) {
+    const tall = design.dialWindow === "slot-vertical";
+    const planeW = tall ? radius * 0.38 : radius * 1.02;
+    const planeH = tall ? radius * 1.02 : radius * 0.38;
+    return (
+      <mesh renderOrder={2}>
+        <planeGeometry args={[planeW, planeH]} />
+        <meshBasicMaterial map={dialMap} toneMapped={false} />
+      </mesh>
+    );
+  }
   if (dialMap) {
     return (
       <mesh renderOrder={2}>
@@ -2202,6 +2522,8 @@ function ClosedLoop({
   modeledSquareChrono = false,
   modelSpecificLockFit = false,
   caseMetal = metal,
+  meshDressLock = false,
+  chronoLeather = false,
 }: {
   mouth: { rx: number; ry: number };
   width: number;
@@ -2214,6 +2536,8 @@ function ClosedLoop({
   pushers?: boolean;
   face?: HTMLCanvasElement | null;
   strap?: HTMLCanvasElement | null;
+  /** Round leather chrono: strap meets sculpted lugs, not a hooded bar. */
+  chronoLeather?: boolean;
   /** Square mesh. The band leaves the case edge instead of floating behind it. */
   meetCase?: boolean;
   /** Square bronze chrono mesh meets the case rim; do not tuck the weave behind the case. */
@@ -2222,8 +2546,10 @@ function ClosedLoop({
   modeledSquareChrono?: boolean;
   modelSpecificLockFit?: boolean;
   caseMetal?: string;
+  meshDressLock?: boolean;
 }) {
   const strapMap = useCanvasMap(strap);
+  const strapRelief = useEngravingMaps(strap, [2, 7]);
   useLayoutEffect(() => {
     if (!strapMap) return;
     strapMap.wrapS = THREE.RepeatWrapping;
@@ -2233,46 +2559,45 @@ function ClosedLoop({
   }, [strapMap]);
   const meshBand = !build && !leather;
   const squareEdge = Boolean(squareMeshMeet && meetCase && meshBand);
-  const tuck = leather ? 0.22 : squareEdge ? SQUARE_MESH_PROFILE.entryTuck : meshBand ? 0.25 : meetCase ? 0.012 : 0;
-  const z0 = leather ? -0.16 : squareEdge ? SQUARE_MESH_PROFILE.bandDepth : meshBand ? -0.24 : meetCase ? 0.02 : -0.12;
+  const tuck = chronoLeather ? 0.08 : leather ? 0.22 : squareEdge ? SQUARE_MESH_PROFILE.entryTuck : meshBand ? 0.25 : meetCase ? 0.012 : 0;
+  const z0 = chronoLeather ? -0.095 : leather ? -0.16 : squareEdge ? SQUARE_MESH_PROFILE.bandDepth : meshBand ? -0.24 : meetCase ? 0.02 : -0.12;
   const hugEdge = meetCase || squareEdge;
   const closeUnder = Boolean(leather) || (meshBand && !squareEdge);
   const upper = useMemo(() => halfCurve(mouth.ry, 1, tuck, z0, hugEdge, closeUnder, Boolean(leather)), [mouth.ry, tuck, z0, hugEdge, closeUnder, leather]);
   const lower = useMemo(() => halfCurve(mouth.ry, -1, tuck, z0, hugEdge, closeUnder, Boolean(leather)), [mouth.ry, tuck, z0, hugEdge, closeUnder, leather]);
   const endT = modelSpecificLockFit ? 0.992 : leather ? (clasp === "tang" ? 0.998 : 0.985) : clasp === "safety" ? 0.978 : clasp === "deployant" ? 0.955 : clasp === "hook" ? 0.97 : 0.995;
-  const ribbons = useMemo(
-    () => (build ? [] : [loopGeometry(upper, width, Boolean(leather), endT), loopGeometry(lower, width, Boolean(leather), endT)]),
-    [upper, lower, width, leather, build, endT],
-  );
+  const strapLayout = useMemo(() => {
+    if (build) {
+      return {
+        ribbons: [] as ReturnType<typeof loopGeometry>[],
+        joinFrom: null as THREE.Vector3 | null,
+        joinTo: null as THREE.Vector3 | null,
+        joinCover: [] as THREE.Vector3[],
+      };
+    }
+    const rounded = Boolean(leather);
+    const u = loopGeometry(upper, width, rounded, endT, 0);
+    const l = loopGeometry(lower, width, rounded, endT, 0);
+    return { ribbons: [u, l], joinFrom: u.tip, joinTo: l.tip, joinCover: [...u.face, ...l.face] };
+  }, [upper, lower, width, leather, build, endT]);
+  const { ribbons, joinFrom, joinTo, joinCover } = strapLayout;
   const liningRibbons = useMemo(() => {
-    if (build || !leather || !innerLeather) return [];
+    if (build || !leather || !innerLeather || chronoLeather) return [];
     return [upper, lower].map((curve) => loopGeometry(offsetTowardCenter(curve, 0.08), width * 0.9, true, endT));
-  }, [build, leather, innerLeather, upper, lower, width, endT]);
-  const ends = useMemo(
-    () => [bandGeometry(1, mouth, width * (build ? 0.96 : 1), Boolean(leather), build ? 0.12 : 0.16), bandGeometry(-1, mouth, width * (build ? 0.96 : 1), Boolean(leather), build ? 0.12 : 0.16)],
-    [mouth, width, leather, build],
-  );
+  }, [build, leather, innerLeather, chronoLeather, upper, lower, width, endT]);
+  const endReach = chronoLeather ? 0.1 : build ? 0.12 : 0.16;
+  const ends = useMemo(() => {
+    if (!build && !leather) return [];
+    if (chronoLeather && leather) return [];
+    const bandW = width * (build ? 0.96 : 1);
+    return [
+      bandGeometry(1, mouth, bandW, Boolean(leather), endReach, false),
+      bandGeometry(-1, mouth, bandW, Boolean(leather), endReach, false),
+    ];
+  }, [mouth, width, leather, build, endReach, chronoLeather]);
   const fitR = Math.min(mouth.rx, CASE_R);
-  const leatherOuterEnds = useMemo(
-    () =>
-      leather && !build
-        ? ([1, -1] as const).map((dir) => ({
-            dir,
-            geo: endSegmentGeometry(-width * 0.5, width * 0.5, 0.18, fitR, -0.22, -0.28, 0.22),
-          }))
-        : [],
-    [leather, build, width, fitR],
-  );
-  const leatherInnerEnds = useMemo(
-    () =>
-      leather && !build
-        ? ([1, -1] as const).map((dir) => ({
-            dir,
-            geo: endSegmentGeometry(-width * 0.46, width * 0.46, 0.12, fitR, -0.18, -0.26, 0.14),
-          }))
-        : [],
-    [leather, build, width, fitR],
-  );
+  const leatherOuterEnds = useMemo(() => [] as { dir: 1 | -1; geo: THREE.BufferGeometry }[], []);
+  const leatherInnerEnds = useMemo(() => [] as { dir: 1 | -1; geo: THREE.BufferGeometry }[], []);
   const leatherMats = useMemo(
     () =>
       leather && innerLeather
@@ -2280,9 +2605,12 @@ function ClosedLoop({
             new THREE.MeshStandardMaterial({
               color: leather,
               map: strapMap ?? undefined,
+              bumpMap: strapRelief?.bumpMap,
+              bumpScale: 0.015,
+              roughnessMap: strapRelief?.roughnessMap,
               roughness: 0.8,
               metalness: 0.03,
-              envMapIntensity: 0.05,
+              envMapIntensity: 0.08,
               side: THREE.DoubleSide,
             }),
             new THREE.MeshStandardMaterial({
@@ -2294,7 +2622,7 @@ function ClosedLoop({
             }),
           ]
         : null,
-    [leather, innerLeather, strapMap],
+    [leather, innerLeather, strapMap, strapRelief],
   );
   const chain = useMemo(() => (build ? braceletChain(upper, width, build) : null), [upper, width, build]);
   const weave = useWeave(!build && !leather ? metal : null);
@@ -2323,13 +2651,17 @@ function ClosedLoop({
             </group>
           ))
         : null}
-      {build
+      {build || leather
         ? ends.map((end, index) => (
             <mesh key={index} geometry={end}>
               <meshStandardMaterial
-                color={leather ?? metal}
-                roughness={leather ? 0.72 : 0.32}
-                metalness={leather ? 0.04 : 0.78}
+                map={strapMap ?? undefined}
+                bumpMap={strapRelief?.bumpMap}
+                bumpScale={strapMap ? 0.015 : 0}
+                roughnessMap={strapRelief?.roughnessMap}
+                color={strapMap ? "#ffffff" : (leather ?? metal)}
+                roughness={leather ? 0.8 : 0.32}
+                metalness={leather ? 0.03 : 0.78}
                 side={THREE.DoubleSide}
               />
             </mesh>
@@ -2339,28 +2671,18 @@ function ClosedLoop({
               <mesh geometry={item.geo}>
                 <meshStandardMaterial
                   map={strapMap ?? undefined}
+                  bumpMap={strapRelief?.bumpMap}
+                  bumpScale={0.015}
+                  roughnessMap={strapRelief?.roughnessMap}
                   color={strapMap ? "#ffffff" : (leather ?? metal)}
                   roughness={0.8}
                   metalness={0.03}
-                  envMapIntensity={0.05}
+                  envMapIntensity={0.08}
                   side={THREE.DoubleSide}
                 />
               </mesh>
             </group>
           ))}
-      {leatherInnerEnds.map((item) => (
-        <group key={`leather-inner-${item.dir}`} scale={[1, item.dir, 1]}>
-          <mesh geometry={item.geo}>
-            <meshStandardMaterial
-              color={innerLeather ?? leather ?? metal}
-              roughness={0.76}
-              metalness={0.02}
-              envMapIntensity={0.08}
-              side={THREE.DoubleSide}
-            />
-          </mesh>
-        </group>
-      ))}
       {ribbons.map((ribbon, index) =>
         leatherMats ? (
           <mesh key={index} geometry={ribbon.geometry} material={leatherMats} />
@@ -2368,11 +2690,13 @@ function ClosedLoop({
           <mesh key={index} geometry={ribbon.geometry}>
             <meshStandardMaterial
               map={strapMap ?? undefined}
-              roughnessMap={!strapMap && weave ? weave : undefined}
+              bumpMap={strapRelief?.bumpMap}
+              bumpScale={0.015}
+              roughnessMap={strapRelief ? strapRelief.roughnessMap : !strapMap && weave ? weave : undefined}
               color={strapMap ? "#ffffff" : (leather ?? metal)}
               roughness={leather ? 0.8 : weave ? (warmMetal(metal) ? 0.36 : 0.78) : 0.4}
               metalness={leather ? 0.03 : weave ? (warmMetal(metal) ? 0.74 : 0.58) : 0.4}
-              envMapIntensity={leather ? 0.05 : weave ? (warmMetal(metal) ? 0.28 : 0.14) : 0.08}
+              envMapIntensity={leather ? 0.08 : weave ? (warmMetal(metal) ? 0.28 : 0.14) : 0.08}
               side={THREE.DoubleSide}
             />
           </mesh>
@@ -2394,16 +2718,16 @@ function ClosedLoop({
           <meshStandardMaterial color={innerLeather ?? "#e8cbb0"} roughness={0.78} metalness={0.02} side={THREE.DoubleSide} />
         </mesh>
       ))}
-      {leather && innerLeather
+      {leather && innerLeather && !chronoLeather
         ? [upper, lower].map((curve, index) => <LiningStitch key={index} curve={curve} width={width} endT={endT} />)
         : null}
-      {build || ribbons.length < 2 ? null : (
+      {build || !joinFrom || !joinTo ? null : (
         <StrapJoin
           metal={claspColor ?? metal}
           width={width}
-          from={ribbons[0].tip}
-          to={ribbons[1].tip}
-          cover={[...ribbons[0].face, ...ribbons[1].face]}
+          from={joinFrom}
+          to={joinTo}
+          cover={joinCover}
           kind={joinKind(clasp)}
           face={face}
           pushers={pushers}
@@ -2411,6 +2735,8 @@ function ClosedLoop({
           modelSpecificLockFit={modelSpecificLockFit}
           leather={leather}
           innerLeather={innerLeather}
+          caseMetal={caseMetal}
+          meshDressLock={meshDressLock}
         />
       )}
     </group>
@@ -2561,7 +2887,7 @@ function offsetTowardCenter(curve: THREE.CatmullRomCurve3, amount: number) {
   return new THREE.CatmullRomCurve3(points, false, "catmullrom", 0.25);
 }
 
-function loopGeometry(curve: THREE.CatmullRomCurve3, width: number, rounded: boolean, endT = 0.995) {
+function loopGeometry(curve: THREE.CatmullRomCurve3, width: number, rounded: boolean, endT = 0.995, startT = 0) {
   const steps = rounded ? 72 : 56;
   const halfW = width / 2;
   const halfT = rounded ? 0.05 : 0.016;
@@ -2582,7 +2908,7 @@ function loopGeometry(curve: THREE.CatmullRomCurve3, width: number, rounded: boo
         [1, -0.35],
         [-1, -0.35],
       ];
-  return sweepOutline(curve, steps, halfW, halfT, outline, 0, endT, rounded);
+  return sweepOutline(curve, steps, halfW, halfT, outline, 0, endT, rounded, startT);
 }
 
 function rowRibbons(curve: THREE.CatmullRomCurve3, width: number, build: BraceletBuild) {
@@ -2649,7 +2975,17 @@ function loopLinks(curve: THREE.CatmullRomCurve3, width: number, build: Bracelet
   return links;
 }
 
-function sweepOutline(curve: THREE.CatmullRomCurve3, steps: number, halfW: number, halfT: number, outline: [number, number][], offset: number, endT = 0.999, twoTone = false) {
+function sweepOutline(
+  curve: THREE.CatmullRomCurve3,
+  steps: number,
+  halfW: number,
+  halfT: number,
+  outline: [number, number][],
+  offset: number,
+  endT = 0.999,
+  twoTone = false,
+  startT = 0,
+) {
   const positions: number[] = [];
   const uvs: number[] = [];
   const outerIndices: number[] = [];
@@ -2657,8 +2993,9 @@ function sweepOutline(curve: THREE.CatmullRomCurve3, steps: number, halfW: numbe
   const frames: { p: THREE.Vector3; side: THREE.Vector3; normal: THREE.Vector3 }[] = [];
   const loopCenter = new THREE.Vector3(0, 0, -0.78);
   let carried = new THREE.Vector3(1, 0, 0);
+  const span = Math.max(0.02, endT - startT);
   for (let i = 0; i <= steps; i++) {
-    const t = Math.min(endT, Math.max(0.001, (i / steps) * endT));
+    const t = Math.min(endT, Math.max(startT + 0.001, startT + (i / steps) * span));
     const tangent = curve.getTangentAt(t).normalize();
     const side = carried.clone().addScaledVector(tangent, -carried.dot(tangent));
     if (side.lengthSq() < 1e-8) side.crossVectors(tangent, new THREE.Vector3(0, 0, 1));
@@ -2714,6 +3051,7 @@ function sweepOutline(curve: THREE.CatmullRomCurve3, steps: number, halfW: numbe
 }
 
 function ClaspPhoto({ map, width, height, z, arch = 0.02, flip = false, spin = 0, outerOnly = true, crisp = false }: { map: THREE.Texture; width: number; height: number; z: number; arch?: number; flip?: boolean; spin?: number; outerOnly?: boolean; crisp?: boolean }) {
+  const relief = useEngravingMaps(map.image instanceof HTMLCanvasElement ? map.image : null);
   const geometry = useMemo(() => {
     const geo = new THREE.PlaneGeometry(width, height, 1, 12);
     const pos = geo.attributes.position;
@@ -2735,9 +3073,22 @@ function ClaspPhoto({ map, width, height, z, arch = 0.02, flip = false, spin = 0
     <group>
       <mesh geometry={geometry} position={[0, 0, z]} rotation={flip ? [0, Math.PI, 0] : [0, 0, 0]} renderOrder={3}>
         {crisp ? (
-          <meshBasicMaterial map={map} toneMapped={false} transparent depthWrite={false} polygonOffset polygonOffsetFactor={-3} polygonOffsetUnits={-3} />
+          <meshStandardMaterial
+            map={map}
+            bumpMap={relief?.bumpMap}
+            bumpScale={0.012}
+            roughnessMap={relief?.roughnessMap}
+            metalness={0.34}
+            roughness={0.32}
+            envMapIntensity={0.62}
+            transparent
+            depthWrite={false}
+            polygonOffset
+            polygonOffsetFactor={-3}
+            polygonOffsetUnits={-3}
+          />
         ) : (
-          <meshStandardMaterial map={map} transparent depthWrite={false} metalness={0.28} roughness={0.38} envMapIntensity={0.24} polygonOffset polygonOffsetFactor={-3} polygonOffsetUnits={-3} />
+          <meshStandardMaterial map={map} bumpMap={relief?.bumpMap} bumpScale={0.01} roughnessMap={relief?.roughnessMap} transparent depthWrite={false} metalness={0.3} roughness={0.36} envMapIntensity={0.35} polygonOffset polygonOffsetFactor={-3} polygonOffsetUnits={-3} />
         )}
       </mesh>
       {outerOnly ? null : (
@@ -3038,6 +3389,18 @@ function isBlueMeshSteel(color: string) {
   return blue > red + 32 && blue > green + 4 && blue > 80;
 }
 
+function isCoolGreyMeshSteel(color: string) {
+  if (warmMetal(color) || isBlueMeshSteel(color)) return false;
+  const value = Number.parseInt(color.slice(1), 16);
+  if (!Number.isFinite(value)) return false;
+  const red = (value >> 16) & 255;
+  const green = (value >> 8) & 255;
+  const blue = value & 255;
+  const luma = (red + green + blue) / 3;
+  const spread = Math.max(red, green, blue) - Math.min(red, green, blue);
+  return luma > 72 && luma < 176 && spread < 44;
+}
+
 function isPaleGoldMesh(color: string) {
   if (!warmMetal(color)) return false;
   const value = Number.parseInt(color.slice(1), 16);
@@ -3107,50 +3470,146 @@ function CalvinKleinMeshLock({ width, metal }: { width: number; metal: string })
   );
 }
 
-/** Blue BERING mesh lock only. Cover matches mesh width, word runs along the band. */
-function MilaneseMeshLock({ width, metal, word }: { width: number; metal: string; word: string }) {
-  const [mark, setMark] = useState<THREE.CanvasTexture | null>(null);
+function nearColorHex(a: string, b: string, tolerance: number) {
+  const pa = Number.parseInt(a.slice(1), 16);
+  const pb = Number.parseInt(b.slice(1), 16);
+  if (!Number.isFinite(pa) || !Number.isFinite(pb)) return false;
+  const ar = (pa >> 16) & 255;
+  const ag = (pa >> 8) & 255;
+  const ab = pa & 255;
+  const br = (pb >> 16) & 255;
+  const bg = (pb >> 8) & 255;
+  const bb = pb & 255;
+  return Math.abs(ar - br) + Math.abs(ag - bg) + Math.abs(ab - bb) < tolerance;
+}
+
+function meshDressClasp(bandMetal: string, caseMetal: string | undefined, meshDressLock: boolean) {
+  if (isPaleGoldMesh(bandMetal)) return false;
+  if (meshDressLock) return true;
+  if (isCoolGreyMeshSteel(bandMetal) || isBlueMeshSteel(bandMetal)) return true;
+  return Boolean(caseMetal && tintedMetal(caseMetal) && isCoolGreyMeshSteel(bandMetal));
+}
+
+function roundMeshLock(metal: string, caseMetal: string | undefined) {
+  if (isPaleGoldMesh(metal)) return false;
+  if (caseMetal && (tintedMetal(caseMetal) || warmMetal(caseMetal)) && !nearColorHex(caseMetal, metal, 28)) return true;
+  return isCoolGreyMeshSteel(metal) || isBlueMeshSteel(metal);
+}
+
+/** One face texture: brushed field + darker vertical letters (bump picks up the grooves). */
+function useBeringLockFace(word: string, metal: string) {
+  return useMemo(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 160;
+    canvas.height = 640;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    const base = Number.parseInt(metal.slice(1), 16);
+    const r = (base >> 16) & 255;
+    const g = (base >> 8) & 255;
+    const b = base & 255;
+    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = "rgba(255,255,255,0.06)";
+    ctx.lineWidth = 1;
+    for (let x = 1; x < canvas.width; x += 3) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, canvas.height);
+      ctx.stroke();
+    }
+    const groove = tintedMetal(metal)
+      ? `rgb(${Math.max(0, r - 42)},${Math.max(0, g - 34)},${Math.max(0, b - 20)})`
+      : `rgb(${Math.max(0, r - 36)},${Math.max(0, g - 36)},${Math.max(0, b - 36)})`;
+    ctx.fillStyle = groove;
+    ctx.font = "700 64px Arial";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const chars = word.split("");
+    const step = Math.min(82, Math.floor((canvas.height - 48) / Math.max(1, chars.length)));
+    const startY = (canvas.height - step * (chars.length - 1)) / 2;
+    chars.forEach((ch, index) => {
+      const y = startY + index * step;
+      ctx.fillText(ch, canvas.width / 2, y);
+      ctx.strokeStyle = tintedMetal(metal)
+        ? `rgb(${Math.max(0, r - 56)},${Math.max(0, g - 48)},${Math.max(0, b - 28)})`
+        : `rgb(${Math.max(0, r - 52)},${Math.max(0, g - 52)},${Math.max(0, b - 52)})`;
+      ctx.lineWidth = 1.5;
+      ctx.strokeText(ch, canvas.width / 2, y);
+    });
+    const colorMap = new THREE.CanvasTexture(canvas);
+    colorMap.colorSpace = THREE.SRGBColorSpace;
+    colorMap.anisotropy = 8;
+    colorMap.needsUpdate = true;
+    const relief = createEngravingMaps(canvas);
+    if (!relief) {
+      colorMap.dispose();
+      return null;
+    }
+    return { colorMap, relief };
+  }, [word, metal]);
+}
+
+/** Milanese foldover (BERING back): wide plate, safety lip, vertical BERING on brushed door. */
+function BeringMeshLock({ width, metal, word = "BERING" }: { width: number; metal: string; word?: string }) {
+  const face = useBeringLockFace(word, metal);
+  useEffect(
+    () => () => {
+      face?.colorMap.dispose();
+      face?.relief?.bumpMap.dispose();
+      face?.relief?.roughnessMap.dispose();
+    },
+    [face],
+  );
   const across = width * 0.96;
   const along = 0.34;
   const depth = 0.03;
-  useEffect(() => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 256;
-    canvas.height = 768;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.clearRect(0, 0, 256, 768);
-    ctx.fillStyle = "rgba(16,28,42,0.84)";
-    ctx.font = "700 90px Arial";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.translate(128, 384);
-    ctx.rotate(-Math.PI / 2);
-    ctx.fillText(word, 0, 0);
-    const map = new THREE.CanvasTexture(canvas);
-    map.colorSpace = THREE.SRGBColorSpace;
-    map.needsUpdate = true;
-    setMark(map);
-    return () => map.dispose();
-  }, [word]);
-  const steel = { color: metal, metalness: 0.7, roughness: 0.3, envMapIntensity: 0.2 };
+  const faceZ = depth * 0.52;
+  const steel = {
+    color: metal,
+    metalness: tintedMetal(metal) ? 0.68 : 0.64,
+    roughness: tintedMetal(metal) ? 0.32 : 0.28,
+    envMapIntensity: 0.24,
+  };
+  const lip = { ...steel, color: shiftHex(metal, 10), metalness: 0.76, roughness: 0.24 };
   return (
     <group>
       <RoundedBox args={[across, along, depth]} radius={0.01} smoothness={4}>
         <meshStandardMaterial {...steel} />
       </RoundedBox>
-      {mark ? (
-        <mesh position={[0, 0, depth * 0.52]}>
-          <planeGeometry args={[across * 0.34, along * 0.72]} />
-          <meshBasicMaterial map={mark} transparent toneMapped={false} depthWrite={false} />
+      <RoundedBox args={[across * 0.9, along * 0.8, 0.003]} radius={0.005} smoothness={3} position={[0, -along * 0.02, faceZ - 0.002]}>
+        <meshStandardMaterial color={shiftHex(metal, -12)} metalness={0.58} roughness={0.36} envMapIntensity={0.16} />
+      </RoundedBox>
+      {face ? (
+        <mesh position={[0, -along * 0.02, faceZ + 0.003]} renderOrder={2}>
+          <planeGeometry args={[across * 0.26, along * 0.72]} />
+          <meshStandardMaterial
+            map={face.colorMap}
+            color="#ffffff"
+            bumpMap={face.relief.bumpMap}
+            bumpScale={0.052}
+            roughnessMap={face.relief.roughnessMap}
+            metalness={steel.metalness}
+            roughness={steel.roughness + 0.06}
+            envMapIntensity={steel.envMapIntensity + 0.12}
+            polygonOffset
+            polygonOffsetFactor={-2}
+            polygonOffsetUnits={-2}
+          />
         </mesh>
       ) : null}
-      <RoundedBox args={[across * 0.7, along * 0.18, 0.016]} radius={0.006} smoothness={3} position={[0, along * 0.44, 0.004]}>
-        <meshStandardMaterial {...steel} />
+      <RoundedBox args={[across * 0.72, along * 0.18, 0.014]} radius={0.006} smoothness={3} position={[0, along * 0.44, 0.003]}>
+        <meshStandardMaterial {...lip} />
       </RoundedBox>
-      <mesh position={[0, along * 0.32, depth * 0.4]}>
-        <boxGeometry args={[across * 0.5, 0.006, 0.004]} />
-        <meshStandardMaterial color={shiftHex(metal, -40)} metalness={0.45} roughness={0.45} />
+      {[-1, 1].map((side) => (
+        <mesh key={side} position={[side * across * 0.38, along * 0.44, 0.001]} rotation={[0, 0, Math.PI / 2]}>
+          <cylinderGeometry args={[0.007, 0.007, 0.018, 10]} />
+          <meshStandardMaterial {...lip} />
+        </mesh>
+      ))}
+      <mesh position={[0, along * 0.31, faceZ + 0.003]}>
+        <boxGeometry args={[across * 0.5, 0.005, 0.003]} />
+        <meshStandardMaterial color={shiftHex(metal, -36)} metalness={0.46} roughness={0.42} />
       </mesh>
       {[-1, 1].map((end) => (
         <mesh key={end} position={[0, end * along * 0.5, 0]} rotation={[0, 0, Math.PI / 2]}>
@@ -3158,6 +3617,9 @@ function MilaneseMeshLock({ width, metal, word }: { width: number; metal: string
           <meshStandardMaterial {...steel} />
         </mesh>
       ))}
+      <RoundedBox args={[across * 0.86, along * 0.06, 0.008]} radius={0.003} smoothness={2} position={[0, -along * 0.45, faceZ - 0.004]}>
+        <meshStandardMaterial color={shiftHex(metal, -28)} metalness={0.52} roughness={0.4} />
+      </RoundedBox>
     </group>
   );
 }
@@ -3301,11 +3763,13 @@ function ClaspShape({
   pushers = false,
   modeledSquareChrono = false,
   modelSpecificLockFit = false,
-  tissotBalladeFit = false,
+  flutedDressFit = false,
   centerFold = false,
   leather = null,
   innerLeather = null,
   opening = 0,
+  caseMetal,
+  meshDressLock = false,
 }: {
   kind: "mesh" | "links" | "buckle" | "butterfly" | "hook";
   width: number;
@@ -3314,12 +3778,14 @@ function ClaspShape({
   pushers?: boolean;
   modeledSquareChrono?: boolean;
   modelSpecificLockFit?: boolean;
-  tissotBalladeFit?: boolean;
+  flutedDressFit?: boolean;
   centerFold?: boolean;
   leather?: string | null;
   innerLeather?: string | null;
   /** Distance between the two strap ends. The mesh plate fills it. */
   opening?: number;
+  caseMetal?: string;
+  meshDressLock?: boolean;
 }) {
   const claspMap = useCanvasMap(face ?? null);
   const warm = warmMetal(metal);
@@ -3352,7 +3818,7 @@ function ClaspShape({
     );
   }
 
-  if (tissotBalladeFit) {
+  if (flutedDressFit) {
     // The reference clasp is a low rectangular cover spanning the bracelet,
     // with small rounded hinge caps extending past its left and right edges.
     const plateW = width * 1.02;
@@ -3366,8 +3832,14 @@ function ClaspShape({
         <RoundedBox args={[plateW * 0.94, plateH * 0.84, 0.004]} radius={0.009} smoothness={3} position={[0, 0, 0.016]}>
           <meshStandardMaterial color={shiftHex(metal, 8)} metalness={0.72} roughness={0.38} envMapIntensity={0.22} />
         </RoundedBox>
-        <TissotBalladeClaspMark width={plateW * 0.82} height={plateH * 0.76} z={0.019} />
-        {/* Rounded hinge caps visibly overhang the cover at both short ends. */}
+        {claspMap && face ? (
+          <ClaspPhoto map={claspMap} width={plateW * 0.82} height={plateH * 0.76} z={0.019} arch={0} />
+        ) : (
+          <mesh position={[0, 0, 0.019]}>
+            <planeGeometry args={[plateW * 0.82, plateH * 0.5]} />
+            <meshStandardMaterial color={shiftHex(metal, -12)} metalness={0.7} roughness={0.36} envMapIntensity={0.2} />
+          </mesh>
+        )}
         {[-1, 1].map((side) => (
           <group key={`ballade-release-${side}`} position={[side * (plateW / 2 + sideCapW * 0.42), 0, 0.001]}>
             <RoundedBox args={[sideCapW, plateH * 0.5, 0.024]} radius={0.012} smoothness={4}>
@@ -3511,30 +3983,28 @@ function ClaspShape({
     );
   }
 
-  if (kind === "mesh" && isBlueMeshSteel(metal)) {
-    return <MilaneseMeshLock width={width} metal={metal} word="BERING" />;
-  }
-
-  if (kind === "mesh" && isPaleGoldMesh(metal)) {
-    return <CalvinKleinMeshLock width={width} metal={metal} />;
+  if (kind === "mesh" && !modeledSquareChrono) {
+    if (isPaleGoldMesh(metal)) return <CalvinKleinMeshLock width={width} metal={metal} />;
+    const lockMetal =
+      caseMetal && (tintedMetal(caseMetal) || warmMetal(caseMetal)) && !nearColorHex(caseMetal, metal, 28) ? caseMetal : metal;
+    return <BeringMeshLock width={width} metal={lockMetal} />;
   }
 
   if (kind === "mesh") {
     const plateW = width * 0.92;
-    const photoAspect = face && face.width > 8 ? face.width / Math.max(1, face.height) : 1.45;
-    const plateH = modeledSquareChrono ? SQUARE_MESH_PROFILE.lockHeight : Math.min(0.5, Math.max(0.34, plateW / Math.min(1.8, Math.max(1.05, photoAspect))));
+    const plateH = modeledSquareChrono
+      ? SQUARE_MESH_PROFILE.lockHeight
+      : Math.min(0.38, Math.max(0.3, width * 0.42));
     return (
-      <group>
-        <FoldLock
-          width={plateW}
-          height={plateH}
-          metal={metal}
-          map={modeledSquareChrono ? null : claspMap}
-          plateZ={CLASP_PLATE_Z.mesh}
-          meetStrap
-          modeledSquareChrono={modeledSquareChrono}
-        />
-      </group>
+      <FoldLock
+        width={plateW}
+        height={plateH}
+        metal={metal}
+        map={null}
+        plateZ={CLASP_PLATE_Z.mesh}
+        meetStrap
+        modeledSquareChrono={modeledSquareChrono}
+      />
     );
   }
 
@@ -3804,8 +4274,10 @@ function StrapJoin({
   centerFold = false,
   modeledSquareChrono = false,
   modelSpecificLockFit = false,
-  tissotBalladeFit = false,
+  flutedDressFit = false,
   closureMetal = metal,
+  caseMetal,
+  meshDressLock = false,
 }: {
   metal: string;
   width: number;
@@ -3822,8 +4294,10 @@ function StrapJoin({
   centerFold?: boolean;
   modeledSquareChrono?: boolean;
   modelSpecificLockFit?: boolean;
-  tissotBalladeFit?: boolean;
+  flutedDressFit?: boolean;
   closureMetal?: string;
+  caseMetal?: string;
+  meshDressLock?: boolean;
 }) {
   // Orient local +Z outward (-Z in watch space) and local +Y upright (+Y) with +1 determinant.
   const outwardTurn = useMemo(
@@ -3836,7 +4310,7 @@ function StrapJoin({
     // cover contains every link on both bracelet arcs, so its bounding-box
     // center is the center of the watch. The clasp belongs across the lower
     // opening, exactly between the two terminal links.
-    const center = tissotBalladeFit
+    const center = flutedDressFit
       ? from.clone().add(to).multiplyScalar(0.5)
       : box.getCenter(new THREE.Vector3());
     const along =
@@ -3864,7 +4338,22 @@ function StrapJoin({
         {integratedTwoTone ? (
           <CalvinKleinClosure width={width} metal={closureMetal} gold={metal} />
         ) : (
-          <ClaspShape kind={kind} width={width} metal={metal} face={face} pushers={pushers} leather={leather} innerLeather={innerLeather} opening={from.distanceTo(to)} modeledSquareChrono={modeledSquareChrono} modelSpecificLockFit={modelSpecificLockFit} tissotBalladeFit={tissotBalladeFit} centerFold={centerFold} />
+          <ClaspShape
+            kind={kind}
+            width={width}
+            metal={metal}
+            face={face}
+            pushers={pushers}
+            leather={leather}
+            innerLeather={innerLeather}
+            opening={from.distanceTo(to)}
+            modeledSquareChrono={modeledSquareChrono}
+            modelSpecificLockFit={modelSpecificLockFit}
+            flutedDressFit={flutedDressFit}
+            centerFold={centerFold}
+            caseMetal={caseMetal}
+            meshDressLock={meshDressLock}
+          />
         )}
       </group>
     );
@@ -3872,7 +4361,22 @@ function StrapJoin({
   const mid = from.clone().add(to).multiplyScalar(0.5);
   return (
     <group position={[mid.x, mid.y, mid.z]} quaternion={outwardTurn}>
-      <ClaspShape kind={kind} width={width} metal={metal} face={face} pushers={pushers} leather={leather} innerLeather={innerLeather} opening={from.distanceTo(to)} modeledSquareChrono={modeledSquareChrono} modelSpecificLockFit={modelSpecificLockFit} tissotBalladeFit={tissotBalladeFit} centerFold={centerFold} />
+      <ClaspShape
+        kind={kind}
+        width={width}
+        metal={metal}
+        face={face}
+        pushers={pushers}
+        leather={leather}
+        innerLeather={innerLeather}
+        opening={from.distanceTo(to)}
+        modeledSquareChrono={modeledSquareChrono}
+        modelSpecificLockFit={modelSpecificLockFit}
+        caseMetal={caseMetal}
+        meshDressLock={meshDressLock}
+        flutedDressFit={flutedDressFit}
+        centerFold={centerFold}
+      />
     </group>
   );
 }
@@ -4826,6 +5330,7 @@ function Band({
     [dir, mouth.rx, mouth.ry, width, rounded],
   );
   const strapMap = useCanvasMap(strap);
+  const strapRelief = useEngravingMaps(strap, [1, 4]);
   useLayoutEffect(() => {
     if (!strapMap) return;
     strapMap.wrapS = THREE.RepeatWrapping;
@@ -4844,7 +5349,7 @@ function Band({
       {url ? (
         <BandMaterial url={url} metal={metal} />
       ) : strapMap ? (
-        <meshStandardMaterial map={strapMap} color={leatherTone} roughness={0.72} metalness={0.04} side={THREE.DoubleSide} />
+        <meshStandardMaterial map={strapMap} bumpMap={strapRelief?.bumpMap} bumpScale={0.014} roughnessMap={strapRelief?.roughnessMap} color={leatherTone} roughness={0.72} metalness={0.04} side={THREE.DoubleSide} />
       ) : leather ? (
         <meshStandardMaterial color={leatherTone} roughness={0.78} metalness={0.02} side={THREE.DoubleSide} />
       ) : (
@@ -4887,18 +5392,19 @@ function BandMaterial({ url, metal }: { url: string; metal: string }) {
   );
 }
 
-function bandGeometry(dir: 1 | -1, mouth: { rx: number; ry: number }, width: number, rounded = false, reach = 1) {
+function bandGeometry(dir: 1 | -1, mouth: { rx: number; ry: number }, width: number, rounded = false, reach = 1, snugMouth = false) {
   const lip = mouth.ry;
   const far = 0.16 + reach * 1.04;
+  const mouthZ = snugMouth ? -0.012 : -0.01;
   const curve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, dir * (lip + 0.02), -0.01),
-    new THREE.Vector3(0, dir * (lip + far * 0.22), 0.008),
+    new THREE.Vector3(0, dir * (lip + (snugMouth ? 0.01 : 0.02)), mouthZ),
+    new THREE.Vector3(0, dir * (lip + far * 0.22), snugMouth ? 0.004 : 0.008),
     new THREE.Vector3(0, dir * (lip + far * 0.62), 0),
     new THREE.Vector3(0, dir * (lip + far), -0.05 * reach),
   ]);
   const steps = reach < 0.45 ? 6 : rounded ? 36 : 22;
   const halfW = width / 2;
-  const halfT = rounded ? 0.07 : 0.055;
+  const halfT = rounded ? (snugMouth ? 0.056 : 0.07) : 0.055;
   const outline: [number, number][] = rounded
     ? [
         [-1, 0.15],
@@ -4943,19 +5449,23 @@ function bandGeometry(dir: 1 | -1, mouth: { rx: number; ry: number }, width: num
   }
 
   const corners = outline.length;
+  const lugInset = snugMouth ? 0.03 : 0.12;
   const caseEdge = (x: number) => {
     const nx = x / Math.max(mouth.rx, 0.001);
     const along = mouth.ry * Math.sqrt(Math.max(0, 1 - nx * nx));
-    return dir * (along - 0.12);
+    return dir * (along - lugInset);
   };
   for (let i = 0; i <= steps; i++) {
     const frame = frames[i];
     const v = dir === 1 ? 1 - i / steps : i / steps;
     for (const [s, n] of outline) {
       if (i <= 1) {
-        const x = s * halfW * (i === 0 ? 1.04 : 0.98);
-        const y = caseEdge(x) + dir * (i === 0 ? -0.02 : 0.06);
-        positions.push(x, y, -0.05 + i * 0.03 + n * halfT * 0.25);
+        const widthScale = snugMouth ? (i === 0 ? 0.99 : 0.97) : i === 0 ? 1.04 : 0.98;
+        const x = s * halfW * widthScale;
+        const y = caseEdge(x) + dir * (i === 0 ? (snugMouth ? -0.008 : -0.02) : snugMouth ? 0.03 : 0.06);
+        const z0 = snugMouth ? -0.02 : -0.05;
+        const zStep = snugMouth ? 0.016 : 0.03;
+        positions.push(x, y, z0 + i * zStep + n * halfT * (snugMouth ? 0.16 : 0.25));
       } else {
         const point = frame.p
           .clone()

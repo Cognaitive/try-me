@@ -25,6 +25,8 @@ export type DesignSnapshot = {
   crownColor: string;
   date: boolean;
   diveBezel: boolean;
+  meshBand?: boolean;
+  caseBandSplit?: boolean;
 };
 
 export type VisualFault = {
@@ -35,6 +37,8 @@ export type VisualFault = {
 export type VisualMatchResult = {
   ok: boolean;
   faults: VisualFault[];
+  /** Report only. The first extract is not rebuilt from this flag. */
+  keepExtract?: boolean;
   photo: {
     diveBezel: boolean;
     lugs: boolean;
@@ -671,10 +675,40 @@ export function matchWatchVisual(input: {
         issue: `case colour ${input.design.caseColor} does not match the metal in the photo`,
       });
     }
-    if (input.design.braceletColumns > 0 && photoBand.n >= 12 && bandHex && !colorsMatch(photoBand, bandHex, "metal")) {
+    const bandFromPhoto = input.design.meshBand || input.design.braceletColumns > 0;
+    if (bandFromPhoto && photoBand.n >= 12 && bandHex && !colorsMatch(photoBand, bandHex, "metal")) {
       faults.push({
         id: "bracelet",
         issue: `bracelet colour ${input.design.bandColor} does not match the band in the photo`,
+      });
+    }
+    if (
+      input.design.caseBandSplit &&
+      caseHex &&
+      bandHex &&
+      Math.hypot(caseHex.r - bandHex.r, caseHex.g - bandHex.g, caseHex.b - bandHex.b) < 28
+    ) {
+      faults.push({
+        id: "bracelet",
+        issue: `case and band colours are the same (${input.design.caseColor}). The photo shows two metals`,
+      });
+      faults.push({
+        id: "case",
+        issue: `case metal matches the mesh band. The photo shows a separate case colour`,
+      });
+    }
+    if (
+      input.design.meshBand &&
+      photoCase.n >= 16 &&
+      photoBand.n >= 12 &&
+      caseHex &&
+      bandHex &&
+      Math.hypot(photoCase.r - photoBand.r, photoCase.g - photoBand.g, photoCase.b - photoBand.b) > 36 &&
+      Math.hypot(caseHex.r - bandHex.r, caseHex.g - bandHex.g, caseHex.b - bandHex.b) < 32
+    ) {
+      faults.push({
+        id: "bracelet",
+        issue: `mesh band colour ${input.design.bandColor} does not match the band wire in the photo`,
       });
     }
     if (photoCrown.n >= 10 && crownHex && (isGold(photoCrown) || photoCrown.chroma > 22) && !colorsMatch(photoCrown, crownHex, "metal")) {
@@ -715,6 +749,27 @@ export function matchWatchVisual(input: {
         id: "dial",
         issue: "the 3D dial colour does not match the dial in the photo",
       });
+    }
+    if (input.design?.caseBandSplit && input.design?.meshBand) {
+      const renderCase = regionMean(input.render, renderDisc.cx, renderDisc.cy, renderDisc.radius, 0.9, 1.04);
+      const renderBand = regionMean(
+        input.render,
+        renderDisc.cx,
+        renderDisc.cy + renderDisc.radius * 1.28,
+        renderDisc.radius * 0.5,
+        0.22,
+        0.82,
+      );
+      if (
+        renderCase.n >= 12 &&
+        renderBand.n >= 12 &&
+        Math.hypot(renderCase.r - renderBand.r, renderCase.g - renderBand.g, renderCase.b - renderBand.b) < 34
+      ) {
+        faults.push({
+          id: "bracelet",
+          issue: "the 3D case and mesh band render as one colour. The photo shows two metals",
+        });
+      }
     }
     if (photoMarks && renderFaceIsBlank(input.render, renderDisc)) {
       faults.push({
