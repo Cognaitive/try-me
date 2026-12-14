@@ -2,7 +2,7 @@ import type { WatchDesign } from "@/components/tryme/watchDesign";
 import { bezelTextureIsCompleteCircle, dialHasGhostRing, dialOuterChapterCut, dialTextureIncludesBezel, type RgbaImage } from "@/lib/trymeVisualMatch";
 
 /** Bump when extract or mesh rules change so an open preview rebuilds the design. */
-export const WATCH_RULESET_REVISION = 129;
+export const WATCH_RULESET_REVISION = 99;
 
 /**
  * Training is four phases. Each phase owns one job and hands a part sheet to the next.
@@ -62,11 +62,6 @@ export function isSquareMeshChronograph(design: WatchDesign) {
   if (!Number.isFinite(hex)) return false;
   const luma = (((hex >> 16) & 255) + ((hex >> 8) & 255) + (hex & 255)) / 3;
   return luma < 82;
-}
-
-/** Legacy hook: square chronos use an inset photo face aligned to the bezel, not a generic built dial. */
-export function shouldUseBuiltSquareChronoDial(_design: WatchDesign) {
-  return false;
 }
 
 export function partSheet(design: WatchDesign): PartRead[] {
